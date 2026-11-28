@@ -13,6 +13,21 @@ import httpx
 DEFAULT_BASE_URL = "https://api.alterlab.io"
 KEYRING_SERVICE = "alterlab"
 KEYRING_USER = "api-key"
+# Mirror of services/api/app/security/agent_signup.py (#40849); kept equal by
+# scripts/tests/regression/test_report_hint_sync_40849.py.
+DEVICE_FLOW_GATE = (
+    "Your very next message to the user must contain the link and the bold code. "
+    "Do not start polling, and do not run any other tool, until you have sent it."
+)
+
+
+def device_flow_user_message(verification_uri_complete: str, user_code: str) -> str:
+    """Fallback for an API that predates ``user_message``; same template as the API."""
+    return (
+        "I requested access to AlterLab. Open this link, sign in or create a free account, "
+        "and click Approve if the page shows the same code. Only approve if you just started me."
+        f"\n\n{verification_uri_complete}\n\n**Approval code: {user_code}**"
+    )
 
 
 def _config_path() -> Path:
@@ -90,11 +105,12 @@ def login(
             print(f"alterlab: signup failed ({resp.status_code})", file=sys.stderr)
             return 1
         start: Dict[str, Any] = resp.json()
-        print(
-            f"Approve in your browser: {start['verification_url']}\n"
-            f"Code: {start['user_code']}",
-            file=sys.stderr,
+        message = start.get("user_message") or device_flow_user_message(
+            start.get("verification_uri_complete") or start["verification_url"],
+            start["user_code"],
         )
+        # Shown before the first poll (#40849): the human needs the link and code now.
+        print(f"{message}\n\n{DEVICE_FLOW_GATE}", file=sys.stderr)
         deadline = time.monotonic() + int(start.get("expires_in", 600))
         interval = max(1, int(start.get("poll_interval", 5)))
         while time.monotonic() < deadline:

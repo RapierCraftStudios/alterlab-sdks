@@ -46,4 +46,17 @@ describe("batch status and resume (#40380)", () => {
     const res = await client.resumeBatch("b1");
     expect(res.resumed).toBe(3);
   });
+
+  it("resumeBatch sends approval_id only when approvalId is set", async () => {
+    const { client, mock } = setup();
+    mock
+      .onPost("/api/v1/batch/b1/resume")
+      .reply(200, { batch_id: "b1", resumed: 3, status: "processing" });
+    await client.resumeBatch("b1");
+    await client.resumeBatch("b1", { approvalId: "apr_1" });
+    expect(mock.history.post[0].data).toBeUndefined();
+    expect(JSON.parse(mock.history.post[1].data)).toEqual({
+      approval_id: "apr_1",
+    });
+  });
 });

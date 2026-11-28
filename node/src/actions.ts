@@ -294,6 +294,10 @@ export interface ObservedNode {
 export interface ObservationSnapshot {
   title?: string;
   nodes?: ObservedNode[];
+  /** Visible page text (paragraphs, cells, list items), redacted and bounded. */
+  text_blocks?: string[];
+  /** text_blocks hit a bound. */
+  text_truncated?: boolean;
   /** Actionable elements found. */
   node_count?: number;
   /** node_count exceeded nodes. */

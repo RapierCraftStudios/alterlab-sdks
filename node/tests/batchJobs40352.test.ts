@@ -20,6 +20,7 @@ const RESPONSE: BatchResponse = {
   batch_id: "b1",
   total_urls: 3,
   estimated_credits: 2,
+  cost_usd: "0.000002",
   job_ids: ["a", "c"],
   jobs: [
     {

@@ -1,8 +1,11 @@
 """Type definitions for AlterLab SDK session and cookie support."""
 
-from typing import Any, Dict, List, Literal, Optional
+from typing import TYPE_CHECKING, Any, Dict, List, Literal, Optional
 
 from typing_extensions import NotRequired, TypedDict
+
+if TYPE_CHECKING:
+    from alterlab._transport import QueueInfo
 
 
 class ContentImage(TypedDict, total=False):
@@ -241,3 +244,32 @@ class ExtractionMetadata(TypedDict, total=False):
 
     latency_ms: int
     """End-to-end extraction latency in milliseconds."""
+
+
+# --- Queue visibility (#41370, #41371, #41372) ---------------------------------
+# ``QueueInfo`` and ``BatchQueueSummary`` are the generated OpenAPI types from
+# ``alterlab._transport`` (reach them as ``alterlab.transport.QueueInfo`` / ``alterlab.transport.BatchQueueSummary``; not redefined or re-exported, one definition per name). See devdocs/QUEUE_VISIBILITY.md.
+
+#: ``error.error_code`` values for a job that was never started (worker queue
+#: bound / batch overflow wait). The job was refunded and ``next_action`` says
+#: wait ``retry_after_s`` seconds and resubmit.
+QUEUE_TIMEOUT_CODES = frozenset({"queue_timeout", "queue_expired"})
+
+
+class JobStatusResponse(TypedDict, total=False):
+    """Body of ``GET /api/v1/jobs/{id}`` (returned as a plain ``dict``).
+
+    A ``failed`` job whose ``error["error_code"]`` is in
+    :data:`QUEUE_TIMEOUT_CODES` never ran and was refunded; ``next_action``
+    carries ``retry_after_s``. ``wait_for_job`` raises it as
+    :class:`~alterlab.JobFailedError` with ``error_code == "queue_timeout"``.
+    """
+
+    job_id: str
+    status: str
+    result: Optional[Dict[str, Any]]
+    error: Any
+    next_action: Optional[Dict[str, Any]]
+    queue: Optional["QueueInfo"]
+    created_at: Optional[str]
+    completed_at: Optional[str]

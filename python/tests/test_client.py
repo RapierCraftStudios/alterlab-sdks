@@ -6,9 +6,11 @@ already established for the crewai and llama-index wrapper packages
 (``sdk/crewai/crewai_alterlab``, ``sdk/llama-index-readers-alterlab``).
 """
 
+import json
+
 import pytest
 
-from alterlab import AdvancedOptions, AlterLab, AlterLabSync
+from alterlab import AdvancedOptions, AlterLab, AlterLabSync, cli_auth
 
 
 def test_advanced_options_preserve_proxy_intent_on_wire():
@@ -78,9 +80,62 @@ async def test_async_client_explicit_api_key_wins_over_env(monkeypatch):
         await client.close()
 
 
-def test_async_client_missing_api_key_raises(monkeypatch):
-    """AlterLab raises ValueError when no api_key and no env var are set."""
+def _isolate_credentials(monkeypatch, tmp_path):
+    """No env key, no keychain, credentials file dir pointed at tmp_path (#41208)."""
     monkeypatch.delenv("ALTERLAB_API_KEY", raising=False)
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.setattr(cli_auth, "_keyring", lambda: None)
+
+
+def _write_credentials(tmp_path, text):
+    path = tmp_path / "alterlab" / "credentials.json"
+    path.parent.mkdir(parents=True)
+    path.write_text(text)
+
+
+@pytest.mark.asyncio
+async def test_async_client_reads_credentials_file(monkeypatch, tmp_path):
+    _isolate_credentials(monkeypatch, tmp_path)
+    _write_credentials(tmp_path, json.dumps({"api_key": "sk_live_from_file"}))
+    client = AlterLab()
+    try:
+        assert client.api_key == "sk_live_from_file"
+    finally:
+        await client.close()
+
+
+@pytest.mark.asyncio
+async def test_async_client_env_wins_over_credentials_file(monkeypatch, tmp_path):
+    _isolate_credentials(monkeypatch, tmp_path)
+    _write_credentials(tmp_path, json.dumps({"api_key": "sk_live_from_file"}))
+    monkeypatch.setenv("ALTERLAB_API_KEY", "sk_live_from_env")
+    client = AlterLab()
+    try:
+        assert client.api_key == "sk_live_from_env"
+    finally:
+        await client.close()
+
+
+def test_sync_client_reads_credentials_file(monkeypatch, tmp_path):
+    _isolate_credentials(monkeypatch, tmp_path)
+    _write_credentials(tmp_path, json.dumps({"api_key": "sk_live_from_file"}))
+    client = AlterLabSync()
+    try:
+        assert client._client.api_key == "sk_live_from_file"
+    finally:
+        client.close()
+
+
+def test_async_client_corrupt_credentials_file_raises(monkeypatch, tmp_path):
+    _isolate_credentials(monkeypatch, tmp_path)
+    _write_credentials(tmp_path, "{not json")
+    with pytest.raises(ValueError, match="AlterLab API key is required"):
+        AlterLab()
+
+
+def test_async_client_missing_api_key_raises(monkeypatch, tmp_path):
+    """AlterLab raises ValueError when no api_key and no env var are set."""
+    _isolate_credentials(monkeypatch, tmp_path)
     with pytest.raises(ValueError, match="AlterLab API key is required"):
         AlterLab()
 
@@ -119,9 +174,9 @@ def test_sync_client_explicit_api_key_wins_over_env(monkeypatch):
         client.close()
 
 
-def test_sync_client_missing_api_key_raises(monkeypatch):
+def test_sync_client_missing_api_key_raises(monkeypatch, tmp_path):
     """AlterLabSync raises ValueError when no api_key and no env var are set."""
-    monkeypatch.delenv("ALTERLAB_API_KEY", raising=False)
+    _isolate_credentials(monkeypatch, tmp_path)
     with pytest.raises(ValueError, match="AlterLab API key is required"):
         AlterLabSync()
 

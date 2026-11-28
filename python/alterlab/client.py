@@ -18,7 +18,6 @@ import asyncio
 import email.utils
 import logging
 import math
-import os
 import random
 import re
 import time
@@ -26,6 +25,7 @@ import warnings
 from datetime import datetime, timezone
 from typing import (
     Any,
+    Callable,
     Dict,
     List,
     Literal,
@@ -39,14 +39,17 @@ from urllib.parse import quote, urljoin
 
 import httpx
 
+
 from alterlab import artifacts as _artifacts
+from alterlab._concurrency import ScrapeLimiter, domain_key, run_scrape_many
 from alterlab._failure_backoff import parse_failure_backoff_detail
 from alterlab.actions import ScrapeAction, parse_action_results, serialize_actions
+from alterlab.cli_auth import load_key
 from alterlab._namespaces import ParityMixin, SyncNamespace, UnexpectedResponseHook
 from alterlab.research import ResearchMixin
 from alterlab.resources.sessions import AsyncSessions, SyncSessions
 
-_SDK_VERSION = "2.4.5"
+_SDK_VERSION = "2.4.6"
 
 logger = logging.getLogger("alterlab")
 
@@ -157,6 +160,7 @@ OutputFormat = Literal[
     "raw",
     "document",
     "structured_data",
+    "images",
 ]
 """Output formats accepted by the ``formats`` option (mirrors the API schema)."""
 # END GENERATED: output-formats
@@ -1184,13 +1188,16 @@ class AlterLab(ResearchMixin, ParityMixin):
         retry_delay: float = 1.0,
         max_retry_wait: Optional[float] = _DEFAULT_MAX_RETRY_WAIT,
         on_unexpected_response: Optional[UnexpectedResponseHook] = None,
+        max_concurrency_per_domain: int = 3,
+        max_concurrency: int = 100,
     ):
         """Initialize AlterLab client.
 
         Args:
             api_key: Your API key (get from https://dashboard.alterlab.io). If
-                not provided, reads from the ``ALTERLAB_API_KEY`` environment
-                variable.
+                not provided, resolved from the ``ALTERLAB_API_KEY`` environment
+                variable, the OS keychain (optional ``keyring``), then
+                ``$XDG_CONFIG_HOME/alterlab/credentials.json``.
             base_url: API base URL (default: https://api.alterlab.io)
             timeout: Default request timeout in seconds
             max_retries: Maximum number of retries for transient failures
@@ -1205,15 +1212,24 @@ class AlterLab(ResearchMixin, ParityMixin):
                 when a parity method (``support``, ``jobs``, ``monitors``, ...)
                 gets a non-JSON response. It only notifies you; the SDK never
                 files feedback or tickets by itself.
+            max_concurrency_per_domain: Max ``scrape()`` calls in flight per
+                registrable domain from this client (default 3). Extra calls
+                queue locally; a 429 ``Retry-After`` pauses that domain's
+                queue. ``0`` disables the per-domain cap.
+            max_concurrency: Max ``scrape()`` calls in flight from this client
+                overall (default 100). ``0`` disables.
 
         Raises:
-            ValueError: If api_key is not provided and ALTERLAB_API_KEY is not set
+            ValueError: If no key is found via api_key, ALTERLAB_API_KEY, the OS
+                keychain or the credentials file
         """
-        resolved_api_key = api_key or os.environ.get("ALTERLAB_API_KEY", "")
+        resolved_api_key = api_key or load_key() or ""
         if not resolved_api_key or not resolved_api_key.strip():
             raise ValueError(
-                "AlterLab API key is required. Pass api_key= or set "
-                "ALTERLAB_API_KEY environment variable."
+                "AlterLab API key is required. Pass api_key=, set the "
+                "ALTERLAB_API_KEY environment variable, or run `alterlab login` "
+                "(stores it in the OS keychain or "
+                "~/.config/alterlab/credentials.json)."
             )
 
         self.api_key = resolved_api_key
@@ -1224,6 +1240,13 @@ class AlterLab(ResearchMixin, ParityMixin):
         if max_retry_wait is not None and max_retry_wait < 0:
             raise ValueError("max_retry_wait must be >= 0 or None")
         self.max_retry_wait = max_retry_wait
+        for _name, _value in (
+            ("max_concurrency_per_domain", max_concurrency_per_domain),
+            ("max_concurrency", max_concurrency),
+        ):
+            if not isinstance(_value, int) or isinstance(_value, bool) or _value < 0:
+                raise ValueError(f"{_name} must be an integer >= 0 (0 disables)")
+        self._limiter = ScrapeLimiter(max_concurrency, max_concurrency_per_domain)
 
         self.client = httpx.AsyncClient(
             base_url=self.base_url,
@@ -1264,6 +1287,7 @@ class AlterLab(ResearchMixin, ParityMixin):
             AlterLabAPIError: On API errors
             AlterLabError: On network errors after all retries
         """
+        on_rate_limited = kwargs.pop("on_rate_limited", None)
         last_error = None
         waited = 0.0
 
@@ -1324,6 +1348,8 @@ class AlterLab(ResearchMixin, ParityMixin):
                             retry_after=retry_after,
                         )
                         retry_after = last_error.retry_after
+                        if on_rate_limited is not None and retry_after is not None:
+                            on_rate_limited(retry_after)
                         if last_error.terminal:
                             break
                     else:
@@ -1416,17 +1442,7 @@ class AlterLab(ResearchMixin, ParityMixin):
         )
         raise last_error or AlterLabError("Request failed after retries")
 
-    @overload
-    async def scrape(
-        self, url: str, *args: Any, sync: Literal[False], **kwargs: Any
-    ) -> ScrapeAcceptedResponse:
-        ...
-
-    @overload
-    async def scrape(self, url: str, *args: Any, **kwargs: Any) -> Dict[str, Any]:
-        ...
-
-    async def scrape(
+    async def _scrape_direct(
         self,
         url: str,
         mode: Literal["auto", "html", "js", "pdf", "ocr"] = "auto",
@@ -1493,6 +1509,7 @@ class AlterLab(ResearchMixin, ParityMixin):
         extraction_selectors: Optional[Dict[str, Dict[str, Any]]] = None,
         tag: Optional[str] = None,
         suggestions: Optional[bool] = None,
+        _on_rate_limited: Optional[Callable[[float], None]] = None,
     ) -> Dict[str, Any]:
         """Scrape a URL using the unified AlterLab API endpoint.
 
@@ -2025,6 +2042,7 @@ class AlterLab(ResearchMixin, ParityMixin):
         response = await self._request_with_retry(
             "POST",
             "/api/v1/scrape",
+            on_rate_limited=_on_rate_limited,
             json=payload,
             params=params if params else None,
             headers=agent_headers if agent_headers else None,
@@ -2075,6 +2093,66 @@ class AlterLab(ResearchMixin, ParityMixin):
         # Synchronous response
         return parse_action_results(result)
 
+    @overload
+    async def scrape(
+        self, url: str, *args: Any, sync: Literal[False], **kwargs: Any
+    ) -> ScrapeAcceptedResponse:
+        ...
+
+    @overload
+    async def scrape(self, url: str, *args: Any, **kwargs: Any) -> Dict[str, Any]:
+        ...
+
+    async def scrape(self, url: str, *args: Any, **kwargs: Any) -> Any:
+        # Queued per registrable domain (#40685); the slot covers the POST, its
+        # retries and any sync-downgrade poll.
+        key = domain_key(url)
+        async with self._limiter.slot(key):
+            return await self._scrape_direct(
+                url,
+                *args,
+                _on_rate_limited=lambda s: self._limiter.pause(key, s),
+                **kwargs,
+            )
+
+    scrape.__doc__ = _scrape_direct.__doc__
+
+    async def scrape_many(
+        self,
+        items: Sequence[Union[str, Dict[str, Any]]],
+        *,
+        batch_threshold: int = 20,
+        poll_interval: float = 2.0,
+        timeout: float = 600.0,
+        queue_over_limit: bool = True,
+    ) -> List[Any]:
+        """Scrape many URLs with index-aligned results.
+
+        Each slot holds the scrape result or the exception it raised. Up to
+        ``batch_threshold`` (20) items run through the per-domain limiter
+        (dict items are passed as ``scrape(**item)``); larger sets go to
+        ``POST /api/v1/batch`` with ``queue_over_limit`` (chunks of 100) and are
+        polled with ``include=results`` until no item is pending.
+        """
+
+        async def _one(req: Dict[str, Any]) -> Any:
+            req = dict(req)
+            return await self.scrape(req.pop("url"), **req)
+
+        return await run_scrape_many(
+            items=items,
+            scrape=_one,
+            batch_scrape=lambda chunk, q: self.batch_scrape(chunk, queue_over_limit=q),
+            get_batch_status=lambda bid, off: self.get_batch_status(
+                bid, include="results", offset=off
+            ),
+            get_job_status=self.get_job_status,
+            batch_threshold=batch_threshold,
+            poll_interval=poll_interval,
+            timeout=timeout,
+            queue_over_limit=queue_over_limit,
+        )
+
     async def wait_for_job(
         self,
         job_id: str,
@@ -2119,7 +2197,12 @@ class AlterLab(ResearchMixin, ParityMixin):
             AlterLabTimeoutError: If the SDK poll_timeout elapses before the job
                 completes. The job may still be running on the server.
             JobFailedError: If the job reaches a terminal failure status
-                (``failed``, ``rejected``, or ``cancelled``).
+                (``failed``, ``rejected``, or ``cancelled``). A job that never
+                started within the queue bound fails with
+                ``error_code == "queue_timeout"`` (``"queue_expired"`` for the
+                batch overflow wait; see ``alterlab.QUEUE_TIMEOUT_CODES``): it
+                was refunded, ``retryable`` is true and ``retry_after_s`` says
+                how long to wait before resubmitting.
             AlterLabAPIError: On other API errors.
             AlterLabError: If the server reports a status outside the known
                 ``JobStatus`` vocabulary (should not happen in practice).
@@ -2217,7 +2300,15 @@ class AlterLab(ResearchMixin, ParityMixin):
                 0 (default) returns immediately.
 
         Returns:
-            Job status dictionary with keys: status, result (if completed), error (if failed)
+            Job status dictionary, shaped as :class:`~alterlab.types.JobStatusResponse`
+            (cast to it for typed access; the hint stays ``Dict[str, Any]`` so
+            extra server keys type-check), with keys: status, result (if completed), error
+            (if failed), next_action, and ``queue`` while the job is waiting:
+            :class:`~alterlab.transport.QueueInfo` ``{position, estimated_start_at,
+            source}``. A ``failed`` job whose ``error["error_code"]`` is
+            ``queue_timeout`` never ran and was refunded; resubmit after
+            ``next_action["retry_after_s"]``. Prefer ``wait`` (long-poll) over
+            tight client-side polling, and batch webhooks over polling many ids.
 
         Raises:
             JobExpiredError: If the job has expired on the server (1-hour TTL).
@@ -2389,6 +2480,7 @@ class AlterLab(ResearchMixin, ParityMixin):
         dry_run: bool = False,
         tag: Optional[str] = None,
         approval_id: Optional[str] = None,
+        queue_over_limit: Optional[bool] = None,
     ) -> Dict[str, Any]:
         """Submit multiple scrape requests as a batch.
 
@@ -2404,6 +2496,9 @@ class AlterLab(ResearchMixin, ParityMixin):
                      jobs per registrable domain. It can only lower the adaptive
                      dispatch window, never raise it. The live per-domain window is
                      reported as ``dispatch_windows`` in the batch status response.
+            queue_over_limit: Queue items over your global or per-domain
+                concurrency limit (server default True, up to 15 minutes);
+                False rejects them in ``rejected_items``. Omitted when None.
             dry_run: When True, return a free cost estimate without dispatching,
                 debiting or reserving anything. The response is a dry-run estimate
                 with keys ``dry_run``, ``status``, ``item_count``, ``items``,
@@ -2461,6 +2556,8 @@ class AlterLab(ResearchMixin, ParityMixin):
             payload["webhook_url"] = webhook_url
         if max_in_flight_per_domain is not None:
             payload["max_in_flight_per_domain"] = max_in_flight_per_domain
+        if queue_over_limit is not None:
+            payload["queue_over_limit"] = queue_over_limit
         if dry_run:
             payload["dry_run"] = True
         if approval_id is not None:
@@ -3072,7 +3169,7 @@ class AlterLab(ResearchMixin, ParityMixin):
         query: Optional[str] = None,
         *,
         queries: Optional[List[str]] = None,
-        engine: Optional[Literal["duckduckgo", "google", "bing", "auto"]] = None,
+        engine: Optional[str] = None,
         safe_search: Optional[bool] = None,
         domain: Optional[str] = None,
         num_results: int = 10,
@@ -3098,17 +3195,17 @@ class AlterLab(ResearchMixin, ParityMixin):
         A plain ``search("query")`` runs the unified search (``engine="auto"``) on
         ``/v1/search`` and returns each result page as concise markdown with a per-result
         ``content_status`` (``scrape_results=True``, ``concise=True``, ``mode="standard"``).
-        Pass ``scrape_results=False`` for the result list only. An explicit ``engine`` of
-        "duckduckgo", "google" or "bing" keeps that engine's behaviour: content is only
+        Pass ``scrape_results=False`` for the result list only. A legacy
+        single-source ``engine`` value (deprecated) keeps its old behaviour: content is only
         fetched when you ask for it, and plain requests use ``/v1/serp``.
 
         Args:
             query: Search terms (max 500 characters); give exactly one of ``query`` or ``queries``
             queries: 1-5 queries run in one request and billed as one unit; returns the multi
                 response (``results`` = per-query ``{query, status, error, response}``)
-            engine: "auto" (default) for the unified, vendor-neutral search, or
-                "duckduckgo" ($0.001/query), "google" or "bing" ($0.004/query)
-            safe_search: Enable the engine's safe-search filter
+            engine: "auto" (default) aggregates and ranks results from multiple
+                leading search sources; other values are deprecated legacy modes
+            safe_search: Enable the safe-search filter
             domain: Restrict results to a specific domain (applied as site: prefix)
             num_results: Number of results to return (1-30, default 10)
             page: Result page number (1-indexed, default 1)
@@ -3219,7 +3316,7 @@ class AlterLab(ResearchMixin, ParityMixin):
         self,
         queries: List[str],
         *,
-        engine: Optional[Literal["duckduckgo", "google", "bing"]] = None,
+        engine: Optional[str] = None,
         safe_search: Optional[bool] = None,
         num_results: int = 10,
         country: Optional[str] = None,
@@ -3234,8 +3331,9 @@ class AlterLab(ResearchMixin, ParityMixin):
 
         Args:
             queries: List of search queries (1-50)
-            engine: "duckduckgo" (default), "google" or "bing"; applies to all queries
-            safe_search: Enable the engine's safe-search filter
+            engine: Legacy single-source mode (deprecated); omit for the default;
+                applies to all queries
+            safe_search: Enable the safe-search filter
             num_results: Number of results per query (1-30, default 10)
             country: ISO 3166-1 alpha-2 country code
             language: Language code
@@ -3313,6 +3411,12 @@ class AlterLab(ResearchMixin, ParityMixin):
         (``"items"``) lists items without result bodies (each item has a
         ``result_url``); ``include="results"`` inlines every result.
         ``limit``/``offset`` page the items.
+
+        ``queue`` (:class:`~alterlab.transport.BatchQueueSummary`) reports ``queued`` and
+        ``parked`` item counts plus ``next_position`` and
+        ``latest_estimated_start_at``. To learn when a batch finishes, register
+        a batch webhook or poll this one endpoint; do not poll every item's
+        job id (see devdocs/QUEUE_VISIBILITY.md).
         """
         params: Dict[str, Any] = {}
         if include is not None:
@@ -3326,14 +3430,27 @@ class AlterLab(ResearchMixin, ParityMixin):
         )
         return response.json()
 
-    async def resume_batch(self, batch_id: str) -> Dict[str, Any]:
+    async def resume_batch(
+        self, batch_id: str, approval_id: Optional[str] = None
+    ) -> Dict[str, Any]:
         """Re-enqueue items paused with ``paused_low_success``
         (POST /api/v1/batch/{batch_id}/resume).
 
-        Returns ``batch_id``, ``resumed`` (items re-enqueued) and ``status``.
+        Args:
+            batch_id: Batch to resume.
+            approval_id: Approval for resumed work above the key's
+                ``approval_above_usd`` threshold. The first resume returns a 202
+                ``pending_approval`` response carrying ``approval_id``; once the
+                account owner approves it, resubmit the resume with that id.
+
+        Returns ``batch_id``, ``resumed`` (items re-enqueued) and ``status``, or
+        the ``pending_approval`` body when the resume is held for approval.
         """
+        kwargs: Dict[str, Any] = {}
+        if approval_id is not None:
+            kwargs["json"] = {"approval_id": approval_id}
         response = await self._request_with_retry(
-            "POST", f"/api/v1/batch/{batch_id}/resume"
+            "POST", f"/api/v1/batch/{batch_id}/resume", **kwargs
         )
         return response.json()
 
@@ -3865,8 +3982,8 @@ class AlterLabSync:
         """Initialize synchronous client.
 
         Args:
-            api_key: Your API key. If not provided, reads from the
-                ``ALTERLAB_API_KEY`` environment variable.
+            api_key: Your API key. If not provided, resolved like
+                :class:`AlterLab` (env var, keychain, credentials file).
             **kwargs: Additional arguments passed to AlterLab()
         """
         self._client = AlterLab(api_key, **kwargs)
@@ -3903,6 +4020,10 @@ class AlterLabSync:
     def scrape(self, *args, **kwargs):
         """Synchronous version of scrape()."""
         return self._run(self._client.scrape(*args, **kwargs))
+
+    def scrape_many(self, *args, **kwargs) -> List[Any]:
+        """Index-aligned scrape of many URLs; see :meth:`AlterLab.scrape_many`."""
+        return self._run(self._client.scrape_many(*args, **kwargs))
 
     def support_ticket(self, *args, **kwargs) -> Dict[str, Any]:
         """Synchronous version of support_ticket()."""

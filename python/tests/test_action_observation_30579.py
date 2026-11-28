@@ -36,3 +36,12 @@ def test_parse_action_results_and_observe_passthrough():
     assert res["action_results"][0].observation.verified is False
     action = {"type": "click", "selector": "a", "observe": True}
     assert serialize_actions([action]) == [action]
+
+
+def test_snapshot_text_blocks_passthrough_40886():
+    snap = {"title": "t", "text_blocks": ["Price: $5"], "text_truncated": True}
+    o = ActionObservation({"snapshot": snap})
+    assert o.snapshot["text_blocks"] == ["Price: $5"]
+    assert o.snapshot["text_truncated"] is True
+    assert "text_blocks" in ActionObservation.__doc__
+    assert "text_truncated" in ActionObservation.__doc__

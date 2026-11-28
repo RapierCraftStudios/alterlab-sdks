@@ -163,6 +163,45 @@ const result = await client.cancelCrawl(crawlId);
 console.log(`Refunded ${result.credits_refunded} credits`);
 ```
 
+### Concurrency
+
+`scrape()` calls from one client are queued per registrable domain so a
+`Promise.all(urls.map(...))` does not burst a whole list at one site. By default
+at most 3 calls per domain (`a.example.com` and `b.example.com` share a lane) and
+100 calls overall are in flight; the rest wait locally. A 429 with `Retry-After`
+pauses that domain's queue for the given time. Set `maxConcurrencyPerDomain: 0`
+and/or `maxConcurrency: 0` to opt out.
+
+```typescript
+const client = new AlterLab({ apiKey: "sk_live_...", maxConcurrencyPerDomain: 3 });
+```
+
+### API key lookup
+
+`apiKey` is optional. The client resolves it as: explicit `apiKey`, then the
+`ALTERLAB_API_KEY` environment variable, then `api_key` in
+`$XDG_CONFIG_HOME/alterlab/credentials.json` (default `~/.config`), the file
+`alterlab login` writes. The OS keychain is not read by the Node SDK. If no key
+is found the constructor throws.
+
+### `scrapeMany(items, options?)`
+
+Scrape a list with index-aligned results: each slot is the scrape result or the
+`Error` it raised. Up to 20 items run through the limiter above; larger lists are
+submitted to `POST /api/v1/batch` with `queue_over_limit: true` (in chunks of 100)
+and polled until done, so server-side queueing paces them.
+
+```typescript
+const results = await client.scrapeMany([
+  "https://example.com/a",
+  { url: "https://example.com/b", formats: ["markdown"] },
+]);
+results.forEach((r, i) => {
+  if (r instanceof Error) console.error(i, r.message);
+  else console.log(i, r.url);
+});
+```
+
 ### `batchScrape(request, webhookUrl?)`
 
 Submit up to 100 URLs as a batch. `request` is either a `BatchRequest`
@@ -209,36 +248,23 @@ for (const jobId of batch.job_ids) {
 
 ### `search(request)`
 
-Unified, vendor-neutral search with page content by default. `search({ query })` runs
-`engine: "auto"` on `/v1/search` and returns each result page as concise markdown with a
-per-result `content_status` (`scrape_results: true`, `concise: true`, `mode: "standard"`). The
-unified query is a flat $0.001; each fetched page bills at its fetch tier. Pass
-`scrape_results: false` for the result list only. The SDK default engine is `auto`; the REST API's own default stays `duckduckgo`. An explicit `engine` keeps that engine's
-behaviour (no content unless asked for, plain requests use `/v1/serp`).
+Vendor-neutral search with page content by default. `search({ query })` runs
+`engine: "auto"` on `/v1/search`: results are aggregated and ranked from multiple leading search
+sources, deduplicated, and returned at exactly `num_results` when enough exist. Each result page
+comes back as concise markdown with a per-result `content_status` (`scrape_results: true`,
+`concise: true`, `mode: "standard"`). The query is a flat $0.001; each fetched page bills at its
+fetch tier. Pass `scrape_results: false` for the result list only. The SDK default engine is
+`auto`, the same as the REST API default. Other `engine` values are deprecated legacy modes kept
+for existing integrations; omit `engine` in new code.
 
 ```typescript
-const unified = await client.search({ query: "headless browsers" }); // unified, with content
-
-// Served by /v1/serp: read `organic_results` from the response JSON.
-const results = await client.search({
-  query: "headless browsers",
-  engine: "google",
-  num: 10,
-  start: 0,
-  device: "desktop",
-});
+const results = await client.search({ query: "headless browsers" }); // aggregated, with content
 ```
-
-| Engine | Price per query |
-| --- | --- |
-| `duckduckgo` | $0.001 |
-| `google` | $0.004 |
-| `bing` | $0.004 |
 
 With `scrape_results`, pass `sync: true` to wait up to ~30s and get content in one call; on timeout the
 response is a 202 with `next_action` (poll the search id).
 
-`scrape_results`, `domain`, `time_range` and the unified engine are served by `/v1/search`, so
+`scrape_results`, `domain`, `time_range` and the default search are served by `/v1/search`, so
 requests that use them are sent there. The response is the JSON of the endpoint used: `organic_results` from
 `/v1/serp`, `results` from the alias. See the
 [migration guide](https://alterlab.io/docs/migrations/search-to-serp).
@@ -265,7 +291,7 @@ and `approveResearch(id, plan?)`. See the [API reference](https://alterlab.io/do
 
 ### `batchSearch(request)` and `getBatchSearch(batchId)`
 
-Submit and poll a batch of search queries. Each query is billed at the engine rate above.
+Submit and poll a batch of search queries. Each query is billed at the per-query search rate.
 
 ### `feedback(request)`
 
@@ -320,20 +346,60 @@ const result = await client.waitForJob(jobId, {
 });
 ```
 
-### `getJobStatus(jobId)`
+### `getJobStatus(jobId, wait?)`
 
-Check job status without waiting.
+Check job status. Returns immediately by default; pass `wait` (seconds) to have
+the server hold the request until the job finishes or the window elapses.
 
 ```typescript
 const job = await client.getJobStatus(jobId);
 console.log(`Status: ${job.status}`);
+
+// Long-poll for up to 20 seconds
+const done = await client.getJobStatus(jobId, 20);
 ```
+
+### Queue position, ETA and `queue_timeout`
+
+While a job waits to start, `JobStatusResponse.queue` (`QueueInfo`) carries
+`position` (1 = next), `estimated_start_at` (ISO-8601, or `null` when no estimate
+exists yet) and `source` (`"dispatch"` or `"overflow"`); it is `null`/absent once
+the job runs. `getBatchStatus()` returns a batch-level `queue`
+(`BatchQueueSummary`): `queued`, `parked`, `next_position` and
+`latest_estimated_start_at`.
+
+A job that never starts within the queue bound fails with
+`errorCode === "queue_timeout"` (`"queue_expired"` for the batch overflow wait;
+see `QUEUE_TIMEOUT_CODES`). It was not run and was refunded. `waitForJob()`
+throws it as a `JobFailedError` with `retryable: true` and `retryAfterSeconds`;
+resubmit after that wait:
+
+```typescript
+import { JobFailedError, QUEUE_TIMEOUT_CODES } from "alterlab";
+
+try {
+  await client.waitForJob(jobId, { serverWait: 20 });
+} catch (e) {
+  if (
+    e instanceof JobFailedError &&
+    QUEUE_TIMEOUT_CODES.includes(e.errorCode ?? "")
+  ) {
+    await new Promise((r) => setTimeout(r, (e.retryAfterSeconds ?? 60) * 1000));
+    // resubmit
+  }
+}
+```
+
+Do not poll many job ids in a loop. For one job, long-poll with
+`getJobStatus(jobId, wait)` (the server caps `wait`). For a batch, pass
+`webhookUrl` to `batchScrape()` to get one `batch.completed` webhook, or poll
+`getBatchStatus(batchId, { include: "counts" })` alone.
 
 ## Client Options
 
 ```typescript
 const client = new AlterLab({
-  apiKey: "sk_test_...",                    // Required
+  apiKey: "sk_test_...",                    // Optional: falls back to ALTERLAB_API_KEY, then ~/.config/alterlab/credentials.json
   baseUrl: "https://api.alterlab.io",       // Default API URL
   maxRetries: 3,                            // Retry count for transient failures
   retryDelay: 1000,                         // Initial retry delay in ms (jittered exponential backoff)

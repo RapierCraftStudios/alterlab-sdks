@@ -41,6 +41,24 @@ describe("MCP parity namespaces (#40286)", () => {
     expect(() => client.jobs.report("j1", "nope" as any)).toThrow(/issueType/);
   });
 
+  it("support follow-up methods hit the documented routes (#40826)", async () => {
+    const { client, calls } = make();
+    await client.support.list();
+    await client.support.get("ALT-7");
+    await client.support.reply("ALT-7", "Still failing");
+    await client.supportTicketGet("ALT 8");
+    await client.supportTicketReply("ALT-9", "x".repeat(6000));
+    expect(calls.map((c) => [c.method, c.url])).toEqual([
+      ["GET", "/api/v1/agent/support-ticket"],
+      ["GET", "/api/v1/agent/support-ticket/ALT-7"],
+      ["POST", "/api/v1/agent/support-ticket/ALT-7/reply"],
+      ["GET", "/api/v1/agent/support-ticket/ALT%208"],
+      ["POST", "/api/v1/agent/support-ticket/ALT-9/reply"],
+    ]);
+    expect(calls[2].data).toEqual({ message: "Still failing" });
+    expect(calls[4].data.message).toHaveLength(5000);
+  });
+
   it("read methods hit the expected routes", async () => {
     const { client, calls } = make();
     await client.account.balance();

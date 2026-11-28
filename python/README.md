@@ -239,7 +239,40 @@ result = await client.cancel_crawl(crawl_id)
 print(f"Refunded {result['credits_refunded']} credits")
 ```
 
-### `batch_scrape(requests, webhook_url=None)`
+### Concurrency
+
+`scrape()` calls from one client are queued per registrable domain so an
+`asyncio.gather(*[client.scrape(u) for u in urls])` does not burst a whole list at
+one site. By default at most 3 calls per domain (`a.example.com` and
+`b.example.com` share a lane) and 100 calls overall are in flight; the rest wait
+locally. A 429 with `Retry-After` pauses that domain's queue for the given time.
+Pass `max_concurrency_per_domain=0` and/or `max_concurrency=0` to opt out.
+
+```python
+client = AlterLab(api_key="sk_live_...", max_concurrency_per_domain=3)
+```
+
+### `scrape_many(items, *, batch_threshold=20, poll_interval=2.0, timeout=600.0, queue_over_limit=True)`
+
+Scrape a list with index-aligned results: each slot is the scrape result or the
+exception it raised. Items are URLs or dicts of `scrape()` keyword arguments. Up
+to 20 items run through the limiter above; larger lists are submitted to
+`POST /api/v1/batch` with `queue_over_limit=True` (in chunks of 100) and polled
+until done, so server-side queueing paces them. `AlterLabSync.scrape_many` is the
+blocking equivalent.
+
+```python
+urls = ["https://example.com/a", "https://example.com/b"]
+results = await client.scrape_many(urls)
+for url, r in zip(urls, results):
+    if isinstance(r, Exception):
+        print(url, "failed:", r)
+```
+
+### `batch_scrape(requests, webhook_url=None, queue_over_limit=None, ...)`
+
+`queue_over_limit=False` rejects items over your concurrency limit in
+`rejected_items` instead of queueing them (the server default is to queue).
 
 Submit multiple scrape requests as a batch.
 
@@ -254,28 +287,20 @@ for job_id in batch["job_ids"]:
 
 ### `search(query, **kwargs)`
 
-Unified, vendor-neutral search with page content by default. A plain `search("query")` runs
-`engine="auto"` on `/v1/search` and returns each result page as concise markdown with a
-per-result `content_status` (`scrape_results=True`, `concise=True`, `mode="standard"`). The unified
-query is a flat $0.001; each fetched page bills at its fetch tier. Pass `scrape_results=False` for the
-result list only. The SDK default engine is `auto`; the REST API's own default stays `duckduckgo`. An explicit `engine` keeps that engine's behaviour (no content unless asked for,
-plain requests use `/v1/serp`).
+Vendor-neutral search with page content by default. A plain `search("query")` runs
+`engine="auto"` on `/v1/search`: results are aggregated and ranked from multiple leading search
+sources, deduplicated, and returned at exactly `num_results` when enough exist. Each result page
+comes back as concise markdown with a per-result `content_status` (`scrape_results=True`,
+`concise=True`, `mode="standard"`). The query is a flat $0.001; each fetched page bills at its
+fetch tier. Pass `scrape_results=False` for the result list only. The SDK default engine is
+`auto`, the same as the REST API default. Other `engine` values are deprecated legacy modes kept
+for existing integrations; omit `engine` in new code.
 
 ```python
-results = client.search("headless browsers")  # unified, with content
+results = client.search("headless browsers")  # aggregated, with content
 for item in results["results"]:
     print(item["rank"], item["title"], item["url"], item["content_status"])
-
-serp = client.search("headless browsers", engine="google", num=10, start=0, device="desktop")
-for item in serp["organic_results"]:
-    print(item["position"], item["title"], item["url"])
 ```
-
-| Engine | Price per query |
-| --- | --- |
-| `duckduckgo` | $0.001 |
-| `google` | $0.004 |
-| `bing` | $0.004 |
 
 With `scrape_results`, pass `sync=True` to wait up to ~30s and get content in one call; on timeout the
 response is a 202 with `next_action` (poll the search id).
@@ -308,7 +333,7 @@ twin on `AlterLabSync`. See the [API reference](https://alterlab.io/docs/api/res
 
 ### `batch_search(queries, **kwargs)` and `get_batch_search(batch_id)`
 
-Submit and poll a batch of search queries. Each query is billed at the engine rate above.
+Submit and poll a batch of search queries. Each query is billed at the per-query search rate.
 
 ### `feedback(category, tried, happened, expected=None, job_id=None)`
 
@@ -371,6 +396,38 @@ print(f"Status: {status['status']}")
 # Long-poll for up to 20 seconds
 status = await client.get_job_status(job_id, wait=20)
 ```
+
+### Queue position, ETA and `queue_timeout`
+
+While a job waits to start, `get_job_status()` returns a `queue` object
+(`alterlab.transport.QueueInfo`): `position` (1 = next), `estimated_start_at` (ISO-8601, or
+`None` when no estimate exists yet) and `source` (`"dispatch"` or `"overflow"`).
+It is `None` once the job runs. `get_batch_status()` returns a batch-level
+`queue` (`alterlab.transport.BatchQueueSummary`): `queued`, `parked`, `next_position` and
+`latest_estimated_start_at`. Both responses stay plain dicts at runtime;
+`alterlab.types.JobStatusResponse` types the job body.
+
+A job that never starts within the queue bound fails with
+`error_code == "queue_timeout"` (`"queue_expired"` for the batch overflow wait;
+see `alterlab.QUEUE_TIMEOUT_CODES`). It was not run and was refunded.
+`wait_for_job()` raises it as `JobFailedError` with `retryable=True` and
+`retry_after_s`; resubmit after that wait:
+
+```python
+from alterlab import JobFailedError, QUEUE_TIMEOUT_CODES
+
+try:
+    result = await client.wait_for_job(job_id, server_wait=20)
+except JobFailedError as e:
+    if e.error_code in QUEUE_TIMEOUT_CODES:
+        await asyncio.sleep(e.retry_after_s or 60)
+        ...  # resubmit
+```
+
+Do not poll many job ids in a loop. For one job, long-poll with
+`get_job_status(job_id, wait=N)` (the server caps `N`). For a batch, pass
+`webhook_url` to `batch_scrape()` to get one `batch.completed` webhook, or poll
+`get_batch_status(batch_id, include="counts")` alone.
 
 ## Configuration
 
@@ -583,14 +640,14 @@ client = AlterLab(
 is honoured as a minimum wait; if waiting it out would exceed `max_retry_wait`, the
 `RateLimitError` is raised immediately with `.retry_after` set so you can schedule the retry.
 
-If `api_key` is omitted, the client reads it from the `ALTERLAB_API_KEY` environment variable:
+If `api_key` is omitted, the client resolves the key in this order: the `ALTERLAB_API_KEY` environment variable, the OS keychain (optional `keyring`), then `$XDG_CONFIG_HOME/alterlab/credentials.json` (default `~/.config`), the same lookup as the CLI (`alterlab login` stores the key there). Example with the environment variable:
 
 ```python
 # With ALTERLAB_API_KEY set in the environment
 client = AlterLab()
 ```
 
-A `ValueError` is raised only if neither `api_key` nor `ALTERLAB_API_KEY` is set. `AlterLabSync` accepts the same `api_key` parameter and env-var fallback.
+A `ValueError` is raised only if none of those sources has a key. `AlterLabSync` accepts the same `api_key` parameter and env-var fallback.
 
 The client automatically retries on 429 (rate limit) and 5xx errors with exponential backoff and `Retry-After` header support.
 

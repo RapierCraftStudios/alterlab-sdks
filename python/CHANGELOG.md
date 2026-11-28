@@ -4,6 +4,12 @@
 
 - Add `research()`, `get_research()`, `cancel_research()`, `wait_for_research()`, `research_events()` and the plan methods (async and sync) for `/v1/research`.
 - Add `feedback()` (async and sync) for the public agent feedback API and an `alterlab feedback` CLI.
+- Add typed queue visibility (#41372): `alterlab.types.JobStatusResponse` (its `queue` typed as the
+  generated `alterlab.transport.QueueInfo`; batch `queue` is `alterlab.transport.BatchQueueSummary`)
+  and `QUEUE_TIMEOUT_CODES` exported from `alterlab`; `get_job_status()` documents its body as
+  `JobStatusResponse` (still a plain `Dict[str, Any]` at runtime and in its hint). Document the `queue` field on job and batch
+  status and the `queue_timeout` terminal (`JobFailedError.error_code == "queue_timeout"`,
+  retryable, refunded).
 
 ## 2.4.4
 

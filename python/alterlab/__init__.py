@@ -74,7 +74,9 @@ from alterlab.document_types import (
 from alterlab import _transport as transport
 from alterlab._transport import ERROR_CLASSES, ERROR_CODES, ConnectionFailedError
 from alterlab.requests_compat import AlterLabHTTPError
+from alterlab import types as _types_module
 from alterlab.types import (
+    QUEUE_TIMEOUT_CODES,
     ContentImage,
     ContentLink,
     ContentResult,
@@ -85,7 +87,12 @@ from alterlab.types import (
     SessionValidation,
 )
 
-__version__ = "2.4.5"
+__version__ = "2.4.6"
+# Resolve types.JobStatusResponse's forward ref to transport.QueueInfo (types.py
+# cannot import _transport: cycle). Queue types are reached as alterlab.transport.QueueInfo,
+# alterlab.transport.BatchQueueSummary and alterlab.types.JobStatusResponse (#41372).
+_types_module.QueueInfo = transport.QueueInfo  # type: ignore[attr-defined]
+
 __all__ = [
     "AlterLab",
     "AlterLabSync",
@@ -116,6 +123,7 @@ __all__ = [
     "ContentImage",
     "ContentLink",
     "ExtractionMetadata",
+    "QUEUE_TIMEOUT_CODES",
     "document_types",
     "DocumentV1",
     "DocumentBlock",

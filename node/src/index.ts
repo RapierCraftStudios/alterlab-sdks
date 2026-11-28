@@ -29,14 +29,37 @@ import type {
   UnexpectedResponseHook,
 } from "./mcpNamespaces";
 import type { ArtifactUrl } from "./artifacts";
+import { resolveApiKey } from "./credentials";
 import { detailHintSource, parseFailureBackoffDetail } from "./failure-backoff";
+import {
+  ScrapeLimiter,
+  domainKey,
+  runScrapeMany,
+  type ScrapeManyOptions,
+} from "./concurrency";
+
+export type { ScrapeManyOptions } from "./concurrency";
 
 export type { FailureBackoffOutcomeClass } from "./failure-backoff";
 import {
   applyTypedFields,
   toTypedError,
   type BatchStatusResponse,
+  type BatchResponse as GeneratedBatchResponse,
+  type CrawlStatusResponse as GeneratedCrawlStatusResponse,
+  type QueueInfo,
 } from "./transport.generated";
+// Queue visibility (#41370, #41371, #41372): reuse the OpenAPI-generated shapes.
+export type { BatchQueueSummary, QueueInfo } from "./transport.generated";
+/**
+ * `error.error_code` values of a job that never started (worker queue bound /
+ * batch overflow wait). The job was refunded; `JobFailedError.retryable` is
+ * true and `retryAfterSeconds` says how long to wait before resubmitting.
+ */
+export const QUEUE_TIMEOUT_CODES: readonly string[] = Object.freeze([
+  "queue_timeout",
+  "queue_expired",
+]);
 export * as transport from "./transport.generated";
 export {
   AlterLabError,
@@ -145,8 +168,76 @@ export interface TagApproval {
   approval_above_usd: number | null;
 }
 
+/** Optional per-call organization scope, sent as `X-Organization-Id`. */
+export interface OrganizationOptions {
+  organizationId?: string;
+}
+
+/** Fact reference (`FactRef`) used by Hands bindings and intents. */
+export interface FactRef {
+  subject: string;
+  key: string;
+}
+
+/** Where a Hands action batch came from. */
+export interface HandsProvenance {
+  source?: "user" | "plan" | "recipe";
+  ref?: string | null;
+}
+
+/** Binds an action field to a fact or user-authored value. */
+export interface HandsValueBinding {
+  index: number;
+  field?: "value" | "label" | "text";
+  fact?: FactRef | null;
+  user_authored?: boolean;
+}
+
+/** Declared intent of a spend-bearing Hands action. */
+export interface HandsActionIntent {
+  amount_fact?: FactRef | null;
+  currency?: string | null;
+  counterparty_class?: string | null;
+  task_label?: string | null;
+}
+
+/** A Hands action: a typed browser action or any other `{ type, ... }` action. */
+export type HandsAction =
+  | ScrapeAction
+  | { type: string; [key: string]: unknown };
+
+/** Body for `POST /api/v1/hands/tasks/{task_id}/act` (`ActRequest`). */
+export interface HandsActRequest {
+  actions: HandsAction[];
+  approval_ref?: string | null;
+  budget_kind?: "write" | "post" | "message" | "application" | null;
+  recipe?: string | null;
+  provenance?: HandsProvenance | null;
+  bindings?: HandsValueBinding[] | null;
+  require_verified?: boolean;
+  intent?: HandsActionIntent | null;
+}
+
+/** Body for `POST /api/v1/hands/tasks/{task_id}/vision/act` (`VisionActRequest`). */
+export interface HandsVisionActRequest {
+  x: number;
+  y: number;
+  selector?: string | null;
+  expect?: Record<string, unknown>;
+  approval_ref?: string | null;
+  recipe?: string | null;
+}
+
+/** Body for `POST /api/v1/hands/growth-run` (`GrowthRunCreate`). */
+export interface GrowthRunCreateRequest {
+  rules?: Record<string, string>;
+  drafts?: Record<string, Record<string, unknown>>;
+  approvals?: Record<string, string>;
+  accounts?: Record<string, string>[];
+}
+
 /** SDK version — keep in sync with package.json */
-const SDK_VERSION = "2.5.6";
+const SDK_VERSION = "2.5.7";
 
 /** Status codes that should trigger a retry */
 const RETRIABLE_STATUS_CODES = new Set([429, 500, 502, 503, 504]);
@@ -1482,16 +1573,12 @@ export interface GetCrawlOptions {
   includeDepthStats?: boolean;
 }
 
-export interface CrawlStatusResponse {
-  /** Cost in USD as an exact decimal string (credits fields are microcents: 1 credit = $0.000001). */
-  cost_usd?: string;
-  crawl_id: string;
-  /** List crawls only: why pagination stopped. */
-  stopped_reason?: "no_new_items" | "max_pages" | "budget" | "error" | null;
-  /** List crawls only: deduplicated items collected so far. */
-  items?: Array<{ key: string; url?: string | null; page: number }> | null;
-  /** List crawls only: page a resume would fetch next. */
-  next_page?: number | null;
+/**
+ * Response of `GET /api/v1/crawl/{crawl_id}`. Fields come from the generated
+ * transport type (regenerated from the API spec); only members the SDK types
+ * more precisely are redeclared here.
+ */
+export interface CrawlStatusResponse extends GeneratedCrawlStatusResponse {
   /**
    * Source citation to keep when presenting results. Present for free, trial and keyless
    * usage; omitted for paid accounts unless enabled in settings. Never alters the data.
@@ -1504,51 +1591,13 @@ export interface CrawlStatusResponse {
     | "partial"
     | "failed"
     | "cancelled";
-  total: number;
-  completed: number;
-  failed: number;
-  in_progress: number;
-  credits_debited: number;
-  created_at: string;
-  current_depth: number;
-  max_depth: number;
-  total_discovered: number;
   billing?: CrawlBilling;
   pages?: CrawlPageResult[];
-  /** Depth levels that currently have pending or in-progress jobs. */
-  active_depths?: number[];
-  /** Per-depth analytics. Only included when `include_depth_stats=true`. */
-  depth_stats?: CrawlDepthStats[] | null;
-  /** Per-path budget usage. Only present when a budget was configured. */
-  budget_status?: CrawlBudgetStatus | null;
-  /**
-   * Effective inter-request delay in seconds:
-   * `max(user_delay, min(robots_crawl_delay, 10))`.
-   */
-  effective_crawl_delay?: number;
-  /** Pagination metadata. Present when pages are included. */
-  pagination?: PaginationMeta | null;
-  /**
-   * Crawl-level change summary. Only present when change tracking is enabled and the
-   * crawl is completed/partial.
-   */
-  change_summary?: CrawlChangeSummary | null;
-  /** Output connector status. Only present when output was configured. */
-  output_status?: CrawlOutputStatus | null;
   /**
    * Next step derived from failed pages' evidence. Only present for partial or failed
    * crawls when an action exists.
    */
   next_action?: CrawlNextAction | null;
-  /** Storage backend for this crawl's results. Only present when storage is `"s3"` or `"r2"`. */
-  storage_backend?: "s3" | "r2" | null;
-  /**
-   * Presigned download URL for crawl results (JSONL). Only present when `storage_backend`
-   * is set and the crawl is completed or partial.
-   */
-  results_url?: string | null;
-  /** ISO 8601 timestamp when `results_url` expires. */
-  results_expiry?: string | null;
 }
 
 export interface CrawlCancelResponse {
@@ -1844,28 +1893,16 @@ export interface BatchJobEntry {
   rejected: BatchJobRejection | null;
 }
 
-export interface BatchResponse {
-  /** Request tag echoed from the submitted request, if any. */
-  tag?: string | null;
-  /** Cost in USD as an exact decimal string (credits fields are microcents: 1 credit = $0.000001). */
-  cost_usd?: string;
-  batch_id: string;
-  total_urls: number;
+/**
+ * Response of `POST /api/v1/batch`. Fields come from the generated transport
+ * type (regenerated from the API spec); only SDK-specific narrowing lives here.
+ */
+export interface BatchResponse extends GeneratedBatchResponse {
   /** @deprecated Use total_urls. Retained for clients migrating from <=3.21.3. */
   total_requests?: number;
-  estimated_credits: number;
-  /** Accepted subset, not positional. Pair ids with URLs through `jobs`. */
-  job_ids: string[];
   /** One entry per submitted item, in submission order. */
   jobs: BatchJobEntry[];
-  status: string;
-  accepted_urls: number;
-  rejected_urls: number;
   rejected_items: BatchRejectedItem[];
-  byos_applied: boolean;
-  byos_session_name?: string | null;
-  /** Documentation for partial batch acceptance. Present only when `rejected_items` is non-empty. */
-  docs_url?: string | null;
 }
 
 // BEGIN GENERATED: output-formats (scripts/generate_output_formats.py; do not edit)
@@ -1880,7 +1917,8 @@ export type OutputFormat =
   | "content"
   | "raw"
   | "document"
-  | "structured_data";
+  | "structured_data"
+  | "images";
 // END GENERATED: output-formats
 
 /**
@@ -1911,6 +1949,11 @@ export interface JobStatusResponse {
   error?: string | Record<string, unknown>;
   /** Next-step guidance for a failed job (#40689), when sent at job level. */
   next_action?: Record<string, unknown> | null;
+  /**
+   * Queue position and estimated start while the job waits (#41370);
+   * `null`/absent once it is running or terminal.
+   */
+  queue?: QueueInfo | null;
   created_at?: string;
   completed_at?: string;
 }
@@ -1921,6 +1964,8 @@ export interface JobStatusResponse {
  */
 export interface CostEstimateRequest {
   url: string;
+  /** Set false to opt out of the recurring-use `suggestions` item on the response. */
+  suggestions?: boolean;
   mode?: "auto" | "html" | "js" | "pdf" | "ocr";
   /** HTTP method for the target request. POST costs 1.5x the base tier price. */
   method?: "GET" | "POST";
@@ -2043,7 +2088,11 @@ export interface WaitForJobOptions {
 }
 
 export interface AlterLabOptions {
-  apiKey: string;
+  /**
+   * API key. Optional: falls back to `ALTERLAB_API_KEY`, then
+   * `$XDG_CONFIG_HOME/alterlab/credentials.json` (written by `alterlab login`).
+   */
+  apiKey?: string;
   baseUrl?: string;
   maxRetries?: number;
   /** Initial retry delay in ms (jittered exponential backoff). */
@@ -2062,6 +2111,14 @@ export interface AlterLabOptions {
    * feedback or tickets by itself.
    */
   onUnexpectedResponse?: UnexpectedResponseHook;
+  /**
+   * Max `scrape()` calls in flight per registrable domain from this client
+   * (default 3). Extra calls queue locally; a 429 Retry-After pauses that
+   * domain's queue. 0 disables the per-domain cap.
+   */
+  maxConcurrencyPerDomain?: number;
+  /** Max `scrape()` calls in flight from this client overall (default 100). 0 disables. */
+  maxConcurrency?: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -2148,7 +2205,7 @@ export interface SearchRequest {
   tag?: string | null;
   /** 1-5 queries run in one request and billed as one unit (returns MultiSearchResponse). */
   queries?: string[];
-  engine?: "duckduckgo" | "google" | "bing" | "auto";
+  engine?: "auto" | (string & {});
   domain?: string;
   num_results?: number;
   page?: number;
@@ -2167,7 +2224,7 @@ export interface SearchRequest {
   num?: number;
   /** 0-based offset of the first result (multiple of the result count); takes precedence over `page`. */
   start?: number;
-  /** Google only: keep the search on the rendered tier so `ai_overview` carries the body. No extra charge. */
+  /** Legacy single-source mode only: keep the search on the rendered tier so `ai_overview` carries the body. No extra charge. */
   include_ai_overview?: boolean;
   /** With `scrape_results`: seconds (1-60) to wait for result pages and return content inline (HTTP 200). Omit for the async flow. */
   wait?: number;
@@ -2190,7 +2247,7 @@ export type SearchContentStatus =
   | "dead_origin"
   | "pending";
 
-/** A source cited by a Google AI Overview. */
+/** A source cited by an AI Overview. */
 export interface SearchAIOverviewReference {
   title: string;
   url: string;
@@ -2205,7 +2262,7 @@ export interface SearchAIOverviewSection {
   text: string;
 }
 
-/** Structured Google AI Overview. */
+/** Structured AI Overview. */
 export interface SearchAIOverview {
   present: boolean;
   text: string;
@@ -2277,7 +2334,7 @@ export interface SearchResponse {
   video_results?: SearchVideoResult[];
   /** Shopping carousel results (if present). */
   shopping_results?: SearchShoppingResult[];
-  /** Structured AI Overview (Google only); null when the serving engine had none. */
+  /** Structured AI Overview (legacy single-source mode only); null when the serving mode had none. */
   ai_overview?: SearchAIOverview | null;
   /** Structured warnings indicating response degradation. Empty when fulfilled as requested. */
   warnings?: SearchWarning[];
@@ -2406,7 +2463,7 @@ export interface BatchSearchRequest {
   queries: string[];
   /** Spend-attribution tag (^[a-z0-9][a-z0-9_.-]{0,63}$, max 20 active tags per organization); echoed in the response. */
   tag?: string | null;
-  engine?: "duckduckgo" | "google" | "bing";
+  engine?: "auto" | (string & {});
   num_results?: number;
   country?: string;
   language?: string;
@@ -2442,6 +2499,8 @@ export interface BatchSearchRequest {
 export interface BatchSearchResponse {
   /** Cost in USD as an exact decimal string (credits fields are microcents: 1 credit = $0.000001). */
   cost_usd?: string;
+  /** Request tag echoed from the submitted request, if any. */
+  tag?: string | null;
   schema_version: string;
   batch_id: string;
   total_queries: number;
@@ -2755,6 +2814,8 @@ export interface ExtractionUsageListResponse {
 
 /** Aggregate extraction usage totals for a time period. */
 export interface ExtractionUsageSummaryResponse {
+  /** Cost in USD as an exact decimal string (credits fields are microcents: 1 credit = $0.000001). */
+  cost_usd?: string;
   /** Total number of extraction invocations in the period. */
   total_requests: number;
   /** Sum of billed_cost_microcents for all extraction invocations in the period. */
@@ -3141,6 +3202,11 @@ export function getErrorHint(error: unknown): ForcedRenderHint | null {
  * statuses (see `JobStatus` in `services/api/app/models/job.py`) — all
  * three mean the job will never produce a result, distinct from a poll
  * timeout (job may still be running) or job expiry (result TTL elapsed).
+ *
+ * A job that never started within the queue bound fails with
+ * `errorCode === "queue_timeout"` (`"queue_expired"` for the batch overflow
+ * wait; see {@link QUEUE_TIMEOUT_CODES}): it was refunded, `retryable` is
+ * true (next action `wait`) and `retryAfterSeconds` says when to resubmit.
  */
 export class JobFailedError extends Error {
   /**
@@ -3503,6 +3569,7 @@ export class AlterLab {
   private retryDelay: number;
   private maxRetryWait: number | null;
   private logger: Logger;
+  private limiter: ScrapeLimiter;
 
   /** Session management — create, list, get, update, delete, validate, refresh. */
   public readonly sessions: Sessions;
@@ -3521,7 +3588,15 @@ export class AlterLab {
 
   constructor(options: AlterLabOptions) {
     this.baseUrl = options.baseUrl || "https://api.alterlab.io";
-    this.apiKey = options.apiKey;
+    const apiKey = resolveApiKey(options.apiKey);
+    if (!apiKey) {
+      throw new Error(
+        "AlterLab API key is required. Pass apiKey, set the ALTERLAB_API_KEY " +
+          "environment variable, or run `alterlab login` (stores it in " +
+          "~/.config/alterlab/credentials.json).",
+      );
+    }
+    this.apiKey = apiKey;
     this.maxRetries = options.maxRetries ?? 3;
     this.retryDelay = options.retryDelay ?? 1000;
     this.maxRetryWait =
@@ -3532,11 +3607,22 @@ export class AlterLab {
       throw new Error("maxRetryWait must be >= 0 or null");
     }
     this.logger = options.logger ?? defaultLogger;
+    const perDomain = options.maxConcurrencyPerDomain ?? 3;
+    const overall = options.maxConcurrency ?? 100;
+    for (const [name, value] of [
+      ["maxConcurrencyPerDomain", perDomain],
+      ["maxConcurrency", overall],
+    ] as const) {
+      if (!Number.isInteger(value) || value < 0) {
+        throw new Error(`${name} must be an integer >= 0 (0 disables)`);
+      }
+    }
+    this.limiter = new ScrapeLimiter(overall, perDomain);
 
     this.client = axios.create({
       baseURL: this.baseUrl,
       headers: {
-        "X-API-Key": options.apiKey,
+        "X-API-Key": apiKey,
         "Content-Type": "application/json",
         "User-Agent": `AlterLab-Node-SDK/${SDK_VERSION}`,
         "X-AlterLab-Source": `node-sdk/${SDK_VERSION}`,
@@ -3577,6 +3663,7 @@ export class AlterLab {
    */
   private async requestWithRetryRaw<T>(
     config: AxiosRequestConfig,
+    onRateLimited?: (retryAfterMs: number) => void,
   ): Promise<AxiosResponse<T>> {
     let lastError: Error | null = null;
     let waited = 0;
@@ -3610,10 +3697,11 @@ export class AlterLab {
         if (status === 429) {
           const rateLimitError = new RateLimitError(axiosError);
           lastError = rateLimitError;
-          if (rateLimitError.terminal) break;
           if (rateLimitError.retryAfter !== null) {
             retryAfterMs = rateLimitError.retryAfter * 1000;
           }
+          if (retryAfterMs !== null) onRateLimited?.(retryAfterMs);
+          if (rateLimitError.terminal) break;
         } else {
           lastError = axiosError;
         }
@@ -3686,6 +3774,41 @@ export class AlterLab {
   scrape(request: ScrapeRequest): Promise<ScrapeResponse>;
   async scrape(
     request: ScrapeRequest,
+  ): Promise<ScrapeResponse | ScrapeAcceptedResponse> {
+    // Queued per registrable domain (#40685); the slot covers the POST, its
+    // retries and any sync-downgrade poll.
+    const key = domainKey(request.url);
+    return this.limiter.run(key, () =>
+      this.scrapeDirect(request, (ms) => this.limiter.pause(key, ms)),
+    );
+  }
+
+  /**
+   * Scrape many URLs with index-aligned results (a result or an `Error` per
+   * slot). Up to `batchThreshold` (20) items run through the per-domain
+   * limiter; larger sets go to `POST /api/v1/batch` with `queue_over_limit`.
+   */
+  async scrapeMany(
+    items: Array<string | ScrapeRequest>,
+    options: ScrapeManyOptions = {},
+  ): Promise<Array<ScrapeResponse | Error>> {
+    return runScrapeMany(
+      {
+        scrape: (r) => this.scrape(r as unknown as ScrapeRequest),
+        batchScrape: (b) => this.batchScrape(b as unknown as BatchRequest),
+        getBatchStatus: (id, o) => this.getBatchStatus(id, o),
+        getJobStatus: (id) =>
+          this.getJobStatus(id) as unknown as Promise<{ result?: unknown }>,
+        sleep: (ms) => this.sleep(ms),
+      },
+      items as Array<string | Record<string, unknown>>,
+      options,
+    ) as Promise<Array<ScrapeResponse | Error>>;
+  }
+
+  private async scrapeDirect(
+    request: ScrapeRequest,
+    onRateLimited: (retryAfterMs: number) => void,
   ): Promise<ScrapeResponse | ScrapeAcceptedResponse> {
     if (
       request.sync === false &&
@@ -3855,16 +3978,19 @@ export class AlterLab {
         sync_downgraded?: boolean;
         reason?: string;
       }
-    >({
-      method: "POST",
-      url: "/api/v1/scrape",
-      data,
-      params: template ? { template } : undefined,
-      headers:
-        Object.keys(agentRequestHeaders).length > 0
-          ? agentRequestHeaders
-          : undefined,
-    });
+    >(
+      {
+        method: "POST",
+        url: "/api/v1/scrape",
+        data,
+        params: template ? { template } : undefined,
+        headers:
+          Object.keys(agentRequestHeaders).length > 0
+            ? agentRequestHeaders
+            : undefined,
+      },
+      onRateLimited,
+    );
 
     const body = response.data;
 
@@ -4352,6 +4478,9 @@ export class AlterLab {
    * Get the current status of an async job without waiting.
    *
    * Use this for manual status checks. For automatic polling use `waitForJob()`.
+   * Pass `wait` (seconds) to long-poll: the server holds the request until the
+   * job is terminal or the (server-capped) wait elapses. While the job waits,
+   * `queue` carries its position and `estimated_start_at`.
    *
    * @throws {JobExpiredError} When the job has expired (API returns 404). Job
    *   results are retained for 1 hour after completion. Do not retry with the
@@ -4392,7 +4521,9 @@ export class AlterLab {
    *   results are retained for 1 hour after completion. Do not retry with the
    *   same job ID — create a new job instead.
    * @throws {JobFailedError} When the job reaches a terminal failure status
-   *   (`failed`, `rejected`, or `cancelled`).
+   *   (`failed`, `rejected`, or `cancelled`). A never-started job fails with
+   *   `errorCode === "queue_timeout"`; it was refunded and is retryable after
+   *   `retryAfterSeconds`.
    * @throws {JobTimeoutError} When `pollTimeout` elapses first.
    * @throws {Error} On a status outside the known
    *   `JobStatus` vocabulary (should not happen in practice).
@@ -4487,13 +4618,13 @@ export class AlterLab {
   }
 
   /**
-   * Search the web: unified, vendor-neutral results with page content by default.
+   * Search the web: aggregated, vendor-neutral results with page content by default.
    *
    * A plain `search({ query })` runs the unified search (`engine: "auto"`) on `/v1/search` and
    * returns each result page as concise markdown with a per-result `content_status`
    * (`scrape_results: true`, `concise: true`, `mode: "standard"`). Pass `scrape_results: false`
-   * for the result list only. An explicit `engine` of duckduckgo, google or bing keeps that
-   * engine's behaviour: content is only fetched when asked for, and plain requests use
+   * for the result list only. A legacy single-source `engine` value (deprecated) keeps its
+   * old behaviour: content is only fetched when asked for, and plain requests use
    * `/v1/serp`.
    */
   async search(request: SearchRequest): Promise<SearchResponse | MultiSearchResponse> {
@@ -4669,6 +4800,14 @@ export class AlterLab {
   supportTicket(request: SupportTicketRequest) {
     return this.support.ticket(request);
   }
+  /** Alias of `support.get()`. */
+  supportTicketGet(ticketRef: string) {
+    return this.support.get(ticketRef);
+  }
+  /** Alias of `support.reply()`. */
+  supportTicketReply(ticketRef: string, message: string) {
+    return this.support.reply(ticketRef, message);
+  }
   /** Alias of `jobs.report()`. */
   reportScrape(
     jobId: string,
@@ -4711,6 +4850,10 @@ export class AlterLab {
    * Poll with `{ include: "counts" }` for a small response; the default
    * (`"items"`) lists items without result bodies (each has a `result_url`);
    * `"results"` inlines every result. `limit`/`offset` page the items.
+   *
+   * `queue` ({@link BatchQueueSummary}) reports queued/parked counts,
+   * `next_position` and `latest_estimated_start_at`. Use a batch webhook or
+   * poll this one endpoint instead of polling every item's job id.
    */
   async getBatchStatus(
     batchId: string,
@@ -4731,11 +4874,21 @@ export class AlterLab {
     });
   }
 
-  /** Re-enqueue items a batch paused with `paused_low_success`. */
-  async resumeBatch(batchId: string): Promise<BatchResumeResponse> {
+  /**
+   * Re-enqueue items a batch paused with `paused_low_success`. Resumed work above
+   * `approval_above_usd` is held as a 202 `PendingApproval` (cast the result);
+   * resubmit with that `approvalId` once the account owner approves it.
+   */
+  async resumeBatch(
+    batchId: string,
+    options?: { approvalId?: string },
+  ): Promise<BatchResumeResponse> {
     return this.requestWithRetry({
       method: "POST",
       url: `/api/v1/batch/${batchId}/resume`,
+      ...(options?.approvalId !== undefined
+        ? { data: { approval_id: options.approvalId } }
+        : {}),
     });
   }
 
@@ -4747,11 +4900,24 @@ export class AlterLab {
     });
   }
 
+  /** Request config carrying `X-Organization-Id` only when one is given. */
+  private orgHeaders(
+    options: OrganizationOptions,
+  ): Pick<AxiosRequestConfig, "headers"> {
+    return options.organizationId !== undefined
+      ? { headers: { "X-Organization-Id": options.organizationId } }
+      : {};
+  }
+
   /** Read a request tag's `approval_above_usd` threshold. */
-  async getTagApproval(tag: string): Promise<TagApproval> {
+  async getTagApproval(
+    tag: string,
+    options: OrganizationOptions = {},
+  ): Promise<TagApproval> {
     return this.requestWithRetry({
       method: "GET",
       url: `/api/v1/usage-tags/${encodeURIComponent(tag)}/approval`,
+      ...this.orgHeaders(options),
     });
   }
 
@@ -4759,34 +4925,43 @@ export class AlterLab {
   async setTagApproval(
     tag: string,
     approvalAboveUsd: number | null,
+    options: OrganizationOptions = {},
   ): Promise<TagApproval> {
     return this.requestWithRetry({
       method: "PUT",
       url: `/api/v1/usage-tags/${encodeURIComponent(tag)}/approval`,
       data: { approval_above_usd: approvalAboveUsd },
+      ...this.orgHeaders(options),
     });
   }
 
-  /** Set spend limits for an API key (`PUT /api/v1/api-keys/{key_id}/limits`). */
+  /**
+   * Set spend limits for an API key (`PUT /api/v1/api-keys/{key_id}/limits`).
+   * `options.organizationId` sends `X-Organization-Id`.
+   */
   async setKeyLimits(
     keyId: string,
     limits: SpendLimitConfig,
+    options: OrganizationOptions = {},
   ): Promise<Record<string, unknown>> {
     return this.requestWithRetry({
       method: "PUT",
       url: `/api/v1/api-keys/${encodeURIComponent(keyId)}/limits`,
       data: limits,
+      ...this.orgHeaders(options),
     });
   }
 
   /** Set account-wide spend limits (`PUT /api/v1/account/limits`). */
   async setAccountLimits(
     limits: SpendLimitConfig,
+    options: OrganizationOptions = {},
   ): Promise<Record<string, unknown>> {
     return this.requestWithRetry({
       method: "PUT",
       url: "/api/v1/account/limits",
       data: limits,
+      ...this.orgHeaders(options),
     });
   }
 
@@ -4794,18 +4969,20 @@ export class AlterLab {
   async setGrantLimits(
     grantId: string,
     limits: SpendLimitConfig,
+    options: OrganizationOptions = {},
   ): Promise<Record<string, unknown>> {
     return this.requestWithRetry({
       method: "PUT",
       url: `/api/v1/oauth-grants/${encodeURIComponent(grantId)}/limits`,
       data: limits,
+      ...this.orgHeaders(options),
     });
   }
 
   /** Run actions on a Hands task (`POST /api/v1/hands/tasks/{task_id}/act`). */
   async handsAct(
     taskId: string,
-    request: Record<string, unknown>,
+    request: HandsActRequest,
   ): Promise<Record<string, unknown>> {
     return this.requestWithRetry({
       method: "POST",
@@ -4817,7 +4994,7 @@ export class AlterLab {
   /** Vision-guided action on a Hands task (`POST /api/v1/hands/tasks/{task_id}/vision/act`). */
   async handsVisionAct(
     taskId: string,
-    request: Record<string, unknown>,
+    request: HandsVisionActRequest,
   ): Promise<Record<string, unknown>> {
     return this.requestWithRetry({
       method: "POST",
@@ -4828,7 +5005,7 @@ export class AlterLab {
 
   /** Create a Hands growth run (`POST /api/v1/hands/growth-run`). */
   async createGrowthRun(
-    request: Record<string, unknown>,
+    request: GrowthRunCreateRequest,
   ): Promise<Record<string, unknown>> {
     return this.requestWithRetry({
       method: "POST",

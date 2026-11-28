@@ -120,7 +120,7 @@ class AccountNamespace(_Namespace):
 
 
 class SupportNamespace(_Namespace):
-    """``client.support`` — file a support ticket (``POST /api/v1/agent/support-ticket``)."""
+    """``client.support`` — file and follow up on support tickets (``/api/v1/agent/support-ticket``)."""
 
     async def ticket(
         self,
@@ -141,6 +141,24 @@ class SupportNamespace(_Namespace):
             job_id=job_id,
         )
         return await self._call("POST", "/api/v1/agent/support-ticket", body=payload)
+
+    async def list(self) -> Dict[str, Any]:
+        """List your agent support tickets (``GET /api/v1/agent/support-ticket``, #40826)."""
+        return await self._call("GET", "/api/v1/agent/support-ticket")
+
+    async def get(self, ticket_ref: str) -> Dict[str, Any]:
+        """Read a ticket thread: status, ``waiting_on`` and public replies (#40826)."""
+        return await self._call(
+            "GET", f"/api/v1/agent/support-ticket/{_seg(ticket_ref)}"
+        )
+
+    async def reply(self, ticket_ref: str, message: str) -> Dict[str, Any]:
+        """Reply on an existing ticket instead of opening a new one (#40826)."""
+        return await self._call(
+            "POST",
+            f"/api/v1/agent/support-ticket/{_seg(ticket_ref)}/reply",
+            body={"message": message[:5000]},
+        )
 
 
 class JobsNamespace(_Namespace):
@@ -316,6 +334,16 @@ class ParityMixin:
     async def support_ticket(self, *args: Any, **kwargs: Any) -> Dict[str, Any]:
         """Alias of ``support.ticket()``."""
         return await self.support.ticket(*args, **kwargs)  # type: ignore[attr-defined]
+
+    async def support_ticket_get(self, ticket_ref: str) -> Dict[str, Any]:
+        """Alias of ``support.get()``."""
+        return await self.support.get(ticket_ref)  # type: ignore[attr-defined]
+
+    async def support_ticket_reply(
+        self, ticket_ref: str, message: str
+    ) -> Dict[str, Any]:
+        """Alias of ``support.reply()``."""
+        return await self.support.reply(ticket_ref, message)  # type: ignore[attr-defined]
 
     async def report_scrape(self, *args: Any, **kwargs: Any) -> Dict[str, Any]:
         """Alias of ``jobs.report()``."""

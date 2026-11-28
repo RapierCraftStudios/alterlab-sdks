@@ -159,6 +159,26 @@ def _client(seen, payload=None, status=200, text=None):
 
 
 @pytest.mark.asyncio
+async def test_support_follow_up_hits_documented_routes_40826():
+    seen = []
+    client = _client(seen)
+    await client.support.list()
+    await client.support.get("ALT-7")
+    await client.support.reply("ALT-7", "Still failing")
+    await client.support_ticket_get("ALT 8")
+    await client.support_ticket_reply("ALT-9", "x" * 6000)
+    assert [(r.method, r.url.raw_path.decode()) for r in seen] == [
+        ("GET", "/api/v1/agent/support-ticket"),
+        ("GET", "/api/v1/agent/support-ticket/ALT-7"),
+        ("POST", "/api/v1/agent/support-ticket/ALT-7/reply"),
+        ("GET", "/api/v1/agent/support-ticket/ALT%208"),
+        ("POST", "/api/v1/agent/support-ticket/ALT-9/reply"),
+    ]
+    assert json.loads(seen[2].content) == {"message": "Still failing"}
+    assert len(json.loads(seen[4].content)["message"]) == 5000
+
+
+@pytest.mark.asyncio
 async def test_support_ticket_and_report_post_expected_bodies():
     seen = []
     client = _client(seen)

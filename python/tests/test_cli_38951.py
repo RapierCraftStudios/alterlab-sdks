@@ -60,6 +60,60 @@ def test_login_stores_key_and_never_prints_it(tmp_path, monkeypatch, capsys):
     )
 
 
+def _login_printed_before_first_poll(tmp_path, monkeypatch, capsys, start):
+    """Run login; return (stderr at the first sleep, events in order) (#40849)."""
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.setattr(cli_auth, "_keyring", lambda: None)
+    events, seen = [], {}
+
+    def handler(request):
+        if request.method == "POST":
+            events.append("start")
+            return httpx.Response(201, json=start)
+        events.append("poll")
+        return httpx.Response(200, json={"status": "denied", "poll_interval": 1})
+
+    def sleep(_seconds):
+        if "err" not in seen:
+            seen["err"] = capsys.readouterr().err
+        events.append("sleep")
+
+    assert cli_auth.login("a@b.co", client=_http(handler), sleep=sleep) == 1
+    return seen["err"], events
+
+
+_START = {
+    "signup_id": "s1",
+    "verification_url": "https://x/agent/approve?code=ABCD",
+    "verification_uri_complete": "https://x/agent/approve?code=ABCD",
+    "user_code": "ABCD",
+    "poll_interval": 1,
+    "expires_in": 60,
+}
+
+
+def test_login_prints_user_message_and_gate_before_first_poll(
+    tmp_path, monkeypatch, capsys
+):
+    start = {**_START, "user_message": "SERVER MESSAGE\n\n**Approval code: ABCD**"}
+    err, events = _login_printed_before_first_poll(tmp_path, monkeypatch, capsys, start)
+    assert events[:3] == ["start", "sleep", "poll"]
+    assert "SERVER MESSAGE" in err and "**Approval code: ABCD**" in err
+    assert cli_auth.DEVICE_FLOW_GATE in err
+    assert err.index("SERVER MESSAGE") < err.index(cli_auth.DEVICE_FLOW_GATE)
+
+
+def test_login_falls_back_to_local_user_message(tmp_path, monkeypatch, capsys):
+    err, _ = _login_printed_before_first_poll(
+        tmp_path, monkeypatch, capsys, dict(_START)
+    )
+    lines = err.split("\n")
+    assert "https://x/agent/approve?code=ABCD" in lines
+    assert "**Approval code: ABCD**" in lines
+    assert "Only approve if you just started me" in err
+    assert cli_auth.DEVICE_FLOW_GATE in err
+
+
 def test_login_already_delivered_key_fails_cleanly(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
 

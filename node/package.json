@@ -1,6 +1,6 @@
 {
   "name": "alterlab",
-  "version": "2.5.6",
+  "version": "2.5.7",
   "description": "Official Node.js and TypeScript client for AlterLab: search, read and extract the live web, with automatic fallback from direct fetch to full browser rendering. Pay only for successful requests.",
   "keywords": [
     "alterlab",

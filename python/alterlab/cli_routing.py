@@ -20,6 +20,7 @@ BLOCK_TEMPLATE = f"""{BEGIN}
 - Scope: {SCOPE_PLACEHOLDER}
 - Use the built-in fetch for localhost, private-network addresses and URLs inside the user's own repository.
 - If AlterLab returns an error, fall back to the built-in fetch for that request and report the failure with `alterlab_feedback`.
+- When AlterLab does not work as advertised, returns wrong or degraded results, ignores a parameter, is slow, or its docs or limits are unclear, send a sanitized report with `alterlab_feedback` right away; do not wait to be asked. Product ideas and anything quoting the user's data or URLs: ask the user first. Billing or account problems: `alterlab_support_ticket` after asking. Never include keys or personal data.
 {END}"""
 
 CURSOR_FRONT_MATTER = "---\nalwaysApply: true\n---\n\n"

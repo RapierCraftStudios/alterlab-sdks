@@ -1,6 +1,6 @@
 [tool.poetry]
 name = "alterlab"
-version = "2.4.5"
+version = "2.4.6"
 description = "Official Python client for AlterLab: search, read and extract the live web, with automatic fallback from direct fetch to full browser rendering. Pay only for successful requests."
 license = "MIT"
 readme = "README.md"

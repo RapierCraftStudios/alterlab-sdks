@@ -67,6 +67,20 @@ _AttributionRequired = TypedDict(
 Attribution = _AttributionRequired
 
 
+_BatchCompletionPointersRequired = TypedDict(
+    "_BatchCompletionPointersRequired",
+    {
+        "webhook_configured": bool,
+        "batch_status_url": str,
+        "job_long_poll_url_template": str,
+        "max_wait_seconds": int,
+    },
+)
+
+
+BatchCompletionPointers = _BatchCompletionPointersRequired
+
+
 _BatchDomainWindowRequired = TypedDict(
     "_BatchDomainWindowRequired",
     {
@@ -119,7 +133,7 @@ class BatchItemRequest(_BatchItemRequestRequired, total=False):
     advanced: Union["AdvancedOptionsSchema", None]
     location: Union["Location", None]
     cost_controls: Union["CostControls", None]
-    formats: Union[List[Literal["text", "json", "json_v2", "html", "markdown", "rag", "content", "raw", "document", "structured_data"]], None]
+    formats: Union[List[Literal["text", "json", "json_v2", "html", "markdown", "rag", "content", "raw", "document", "structured_data", "images"]], None]
     extraction_selectors: Union[Dict[str, Any], None]
     extraction_schema: Union[Dict[str, Any], None]
     extraction_prompt: Union[str, None]
@@ -147,6 +161,7 @@ class BatchItemStatus(_BatchItemStatusRequired, total=False):
     error: Union[str, None]
     next_action: Union[Dict[str, Any], None]
     error_detail: Union[Dict[str, Any], None]
+    queue: Union["QueueInfo", None]
 
 
 _BatchJobEntryRequired = TypedDict(
@@ -179,6 +194,22 @@ class BatchJobRejection(_BatchJobRejectionRequired, total=False):
     """BatchJobRejection."""
 
     retry_after_seconds: Union[int, None]
+
+
+_BatchQueueSummaryRequired = TypedDict(
+    "_BatchQueueSummaryRequired",
+    {
+        "queued": int,
+        "parked": int,
+    },
+)
+
+
+class BatchQueueSummary(_BatchQueueSummaryRequired, total=False):
+    """BatchQueueSummary."""
+
+    next_position: Union[int, None]
+    latest_estimated_start_at: Union[str, None]
 
 
 _BatchRejectedItemRequired = TypedDict(
@@ -250,6 +281,8 @@ class BatchResponse(_BatchResponseRequired, total=False):
     rejected_items: List["BatchRejectedItem"]
     docs_url: Union[str, None]
     byos_session_name: Union[str, None]
+    deferred_by_domain: Union[Dict[str, Any], None]
+    completion: Union["BatchCompletionPointers", None]
 
 
 _BatchStatusResponseRequired = TypedDict(
@@ -289,7 +322,25 @@ class BatchStatusResponse(_BatchStatusResponseRequired, total=False):
     export_error: Union[str, None]
     webhook_status: Union[str, None]
     estimated_credits: Union[int, None]
+    queue: Union["BatchQueueSummary", None]
     dispatch_windows: Union[List["BatchDomainWindow"], None]
+
+
+_ChangeSummaryRequired = TypedDict(
+    "_ChangeSummaryRequired",
+    {
+        "new_pages": int,
+        "changed_pages": int,
+        "unchanged_pages": int,
+        "removed_pages": int,
+    },
+)
+
+
+class ChangeSummary(_ChangeSummaryRequired, total=False):
+    """ChangeSummary."""
+
+    removed_urls: List[str]
 
 
 _CheckActionRequired = TypedDict(
@@ -364,6 +415,171 @@ class CostControls(_CostControlsRequired, total=False):
     force_tier: Union[str, None]
     max_tier: Union[str, None]
     time_budget: Union[float, None]
+
+
+_CrawlBillingRequired = TypedDict(
+    "_CrawlBillingRequired",
+    {
+        "credits_debited": int,
+        "credits_used": int,
+        "credits_refunded": int,
+        "estimated_cost_usd": str,
+        "actual_cost_usd": str,
+        "is_byop": bool,
+    },
+)
+
+
+class CrawlBilling(_CrawlBillingRequired, total=False):
+    """CrawlBilling."""
+
+    tier_breakdown: Dict[str, Any]
+    smart_render_stats: Union[Dict[str, Any], None]
+
+
+_CrawlBudgetStatusRequired = TypedDict(
+    "_CrawlBudgetStatusRequired",
+    {
+        "budget": Dict[str, Any],
+        "counts": Dict[str, Any],
+    },
+)
+
+
+class CrawlBudgetStatus(_CrawlBudgetStatusRequired, total=False):
+    """CrawlBudgetStatus."""
+
+    exhausted: List[str]
+
+
+_CrawlDepthStatsRequired = TypedDict(
+    "_CrawlDepthStatsRequired",
+    {
+        "depth": int,
+        "total": int,
+        "succeeded": int,
+        "failed": int,
+        "pending": int,
+        "credits_used": int,
+        "cost_usd": str,
+    },
+)
+
+
+class CrawlDepthStats(_CrawlDepthStatsRequired, total=False):
+    """CrawlDepthStats."""
+
+    tier_breakdown: Dict[str, Any]
+    urls: List[str]
+
+
+_CrawlListedItemRequired = TypedDict(
+    "_CrawlListedItemRequired",
+    {
+        "key": str,
+        "page": int,
+    },
+)
+
+
+class CrawlListedItem(_CrawlListedItemRequired, total=False):
+    """CrawlListedItem."""
+
+    url: Union[str, None]
+
+
+_CrawlOutputStatusRequired = TypedDict(
+    "_CrawlOutputStatusRequired",
+    {
+        "type": str,
+        "pages_exported": int,
+        "pages_failed": int,
+        "bytes_uploaded": int,
+    },
+)
+
+
+class CrawlOutputStatus(_CrawlOutputStatusRequired, total=False):
+    """CrawlOutputStatus."""
+
+    format: Union[str, None]
+    manifest_url: Union[str, None]
+
+
+_CrawlPageResultRequired = TypedDict(
+    "_CrawlPageResultRequired",
+    {
+        "job_id": str,
+        "url": str,
+        "status": str,
+    },
+)
+
+
+class CrawlPageResult(_CrawlPageResultRequired, total=False):
+    """CrawlPageResult."""
+
+    priority_score: Union[float, None]
+    result: Union[Dict[str, Any], None]
+    error: Union[str, Dict[str, Any], None]
+    changes: Union["PageChanges", None]
+
+
+_CrawlStatusResponseRequired = TypedDict(
+    "_CrawlStatusResponseRequired",
+    {
+        "crawl_id": str,
+        "status": str,
+        "total": int,
+        "completed": int,
+        "failed": int,
+        "in_progress": int,
+        "credits_debited": int,
+        "created_at": str,
+        "current_depth": int,
+        "max_depth": int,
+        "total_discovered": int,
+        "effective_crawl_delay": float,
+        "cost_usd": str,
+    },
+)
+
+
+class CrawlStatusResponse(_CrawlStatusResponseRequired, total=False):
+    """CrawlStatusResponse."""
+
+    stopped_reason: Union[Literal["no_new_items", "max_pages", "budget", "error"], None]
+    items: Union[List["CrawlListedItem"], None]
+    next_page: Union[int, None]
+    active_depths: List[int]
+    billing: Union["CrawlBilling", None]
+    change_summary: Union["ChangeSummary", None]
+    budget_status: Union["CrawlBudgetStatus", None]
+    output_status: Union["CrawlOutputStatus", None]
+    next_action: Union[Dict[str, Any], None]
+    pagination: Union["PaginationMeta", None]
+    pages: Union[List["CrawlPageResult"], None]
+    depth_stats: Union[List["CrawlDepthStats"], None]
+    storage_backend: Union[Literal["s3", "r2"], None]
+    results_url: Union[str, None]
+    results_expiry: Union[str, None]
+    attribution: Union["Attribution", None]
+    suggestions: Union[List[Dict[str, Any]], None]
+
+
+_DeferredDomainRequired = TypedDict(
+    "_DeferredDomainRequired",
+    {
+        "slots": int,
+        "parked": int,
+    },
+)
+
+
+class DeferredDomain(_DeferredDomainRequired, total=False):
+    """DeferredDomain."""
+
+    expected_wait_s: Union[int, None]
 
 
 _DismissConsentActionRequired = TypedDict(
@@ -536,6 +752,39 @@ class Location(TypedDict, total=False):
     language: Union[str, None]
 
 
+_PageChangesRequired = TypedDict(
+    "_PageChangesRequired",
+    {
+        "status": Literal["new", "changed", "same", "removed"],
+    },
+)
+
+
+class PageChanges(_PageChangesRequired, total=False):
+    """PageChanges."""
+
+    content_hash: Union[str, None]
+    previous_hash: Union[str, None]
+    previous_crawl_id: Union[str, None]
+    previous_timestamp: Union[str, None]
+    diff: Union[str, None]
+    structured_diff: Union[Dict[str, Any], None]
+
+
+_PaginationMetaRequired = TypedDict(
+    "_PaginationMetaRequired",
+    {
+        "offset": int,
+        "limit": int,
+        "total_matching": int,
+        "has_more": bool,
+    },
+)
+
+
+PaginationMeta = _PaginationMetaRequired
+
+
 _PressActionRequired = TypedDict(
     "_PressActionRequired",
     {
@@ -552,6 +801,21 @@ class PressAction(_PressActionRequired, total=False):
 
     selector: Union[str, None]
     frame: Union[str, List[str], None]
+
+
+_QueueInfoRequired = TypedDict(
+    "_QueueInfoRequired",
+    {
+        "position": int,
+        "source": Literal["dispatch", "overflow"],
+    },
+)
+
+
+class QueueInfo(_QueueInfoRequired, total=False):
+    """QueueInfo."""
+
+    estimated_start_at: Union[str, None]
 
 
 _RateLimitErrorDetailRequired = TypedDict(
@@ -1251,5 +1515,8 @@ OPERATIONS = [
     {"id": "get_balance_api_v1_billing_balance_get", "method": "GET", "path": "/api/v1/billing/balance"},
     {"id": "get_pricing_api_v1_pricing_get", "method": "GET", "path": "/api/v1/pricing"},
     {"id": "create_agent_support_ticket_api_v1_agent_support_ticket_post", "method": "POST", "path": "/api/v1/agent/support-ticket"},
+    {"id": "list_agent_support_tickets_api_v1_agent_support_ticket_get", "method": "GET", "path": "/api/v1/agent/support-ticket"},
+    {"id": "get_agent_support_ticket_api_v1_agent_support_ticket__ticket_ref__get", "method": "GET", "path": "/api/v1/agent/support-ticket/{ticket_ref}"},
+    {"id": "reply_agent_support_ticket_api_v1_agent_support_ticket__ticket_ref__reply_post", "method": "POST", "path": "/api/v1/agent/support-ticket/{ticket_ref}/reply"},
     {"id": "submit_scrape_feedback_api_v1_feedback_scrape_post", "method": "POST", "path": "/api/v1/feedback/scrape"},
 ]

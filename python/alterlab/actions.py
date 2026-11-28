@@ -1025,7 +1025,10 @@ class ActionObservation(Dict[str, Any]):
         url: Current URL.
         route: Last route transition, if any.
         transitions: Route transitions caused by the action.
-        snapshot: Bounded page snapshot (dict).
+        snapshot: Bounded page snapshot (dict) with ``title``, ``nodes``,
+            ``text_blocks`` (visible page text, redacted and bounded),
+            ``text_truncated`` (``text_blocks`` hit a bound), ``node_count``,
+            ``truncated``, ``shadow_roots`` and ``window_only``.
         diagnostics: Typed diagnostic codes.
     """
 

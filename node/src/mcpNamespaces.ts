@@ -129,6 +129,25 @@ export class SupportNamespace extends Base {
       }),
     });
   }
+
+  /** List your agent support tickets (`GET /api/v1/agent/support-ticket`, #40826). */
+  list(): Promise<Fields> {
+    return this.call("GET", "/api/v1/agent/support-ticket");
+  }
+
+  /** Read a ticket thread: status, `waiting_on` and public replies (#40826). */
+  get(ticketRef: string): Promise<Fields> {
+    return this.call("GET", `/api/v1/agent/support-ticket/${seg(ticketRef)}`);
+  }
+
+  /** Reply on an existing ticket instead of opening a new one (#40826). */
+  reply(ticketRef: string, message: string): Promise<Fields> {
+    return this.call(
+      "POST",
+      `/api/v1/agent/support-ticket/${seg(ticketRef)}/reply`,
+      { data: { message: message.slice(0, 5000) } },
+    );
+  }
 }
 
 export class JobsNamespace extends Base {

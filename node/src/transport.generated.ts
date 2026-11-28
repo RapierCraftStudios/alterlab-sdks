@@ -56,7 +56,7 @@ export interface AdvancedOptions {
   sticky_session?: string | null;
   /** Sticky-session lifetime in seconds (300–7200, default 1800). This governs how long the captured cookie jar bound to sticky_session is retained; after it the handle resolves to a fresh jar. The exit-IP pin is separate and shorter — it holds only for the upstream residential-session window (~10 minutes), so a TTL above that keeps the cookie jar alive while the exit IP may rotate. Ignored unless sticky_session is set. */
   sticky_session_ttl?: number | null;
-  /** Browser automation actions to execute after page load (max 20). Requires render_js=true. Selectors are CSS, or XPath when prefixed with '//' or 'xpath='. Actions execute sequentially; failed optional actions are skipped (don't abort the sequence). A failed required action (optional=false) aborts the sequence and fails the request when actions_on_error="abort". Results returned in action_results. The whole sequence shares one cumulative time budget of at most 60 s (less when the request deadline is closer, so content extraction and screenshots still run); waits are shortened to fit it, and actions cut short or not run because the budget ran out are returned with success=false and error="action_budget_exhausted". Actions are included in the browser tier price (no per-action fee); each captured screenshot action is billed like advanced.screenshot (+$0.0002), and failed captures are free. */
+  /** Browser automation actions to execute after page load (max 20). Requires render_js=true. Selectors are CSS, or XPath when prefixed with '//' or 'xpath='. Actions execute sequentially; failed optional actions are skipped (don't abort the sequence). A failed required action (optional=false) aborts the sequence and fails the request when actions_on_error="abort". Results returned in action_results. The whole sequence shares one cumulative time budget of at most 60 s that starts after page load and is bounded by the request timeout/time_budget (less when that deadline is closer, so content extraction and screenshots still run); waits are shortened to fit it, and actions cut short or not run because the budget ran out are returned with success=false and error="action_budget_exhausted". Actions are included in the browser tier price (no per-action fee); each captured screenshot action is billed like advanced.screenshot (+$0.0002), and failed captures are free. */
   actions?: Array<WaitAction | WaitForAction | ClickAction | FillAction | PressAction | ScrollAction | InfiniteScrollAction | ScreenshotAction | EvaluateAction | DismissConsentAction | SelectAction | HoverAction | ScrollIntoViewAction | ClickTextAction | ExtractAction | CheckAction | UncheckAction | WaitEventAction | SnapshotAction | InspectAction | DownloadAction> | null;
   /** What a failed required action (optional=false) does: "continue" (default) skips it like an optional one; "abort" skips the remaining actions and fails the request with error_code=browser_actions_aborted (refunded). */
   actions_on_error: "continue" | "abort";
@@ -68,6 +68,18 @@ export interface Attribution {
   text: string;
   /** Citation link carrying the caller's referral code (`/r/{code}`). */
   url: string;
+}
+
+/** How to learn about completion without polling every job id (#41370). */
+export interface BatchCompletionPointers {
+  /** True when `webhook_url` was set: a `batch.completed` webhook fires once. */
+  webhook_configured: boolean;
+  /** Batch status endpoint (`GET`). */
+  batch_status_url: string;
+  /** Per-job long-poll: replace `{job_id}`; the request returns as soon as the job is terminal, or after `wait` seconds. */
+  job_long_poll_url_template: string;
+  /** Largest accepted `wait` value. */
+  max_wait_seconds: number;
 }
 
 /** Live adaptive in-flight window for one registrable domain of a batch (#40363). */
@@ -104,7 +116,7 @@ export interface BatchItemRequest {
   /** Geo-targeting parameters for this URL. */
   location?: Location | null;
   cost_controls?: CostControls | null;
-  formats?: Array<"text" | "json" | "json_v2" | "html" | "markdown" | "rag" | "content" | "raw" | "document" | "structured_data"> | null;
+  formats?: Array<"text" | "json" | "json_v2" | "html" | "markdown" | "rag" | "content" | "raw" | "document" | "structured_data" | "images"> | null;
   /** Deterministic field extraction: {field: {css|xpath, attr?, multiple?}} evaluated on the fetched HTML. No LLM and no BYOK key required; the result is returned as the json format. */
   extraction_selectors?: Record<string, SelectorSpec> | null;
   extraction_schema?: Record<string, unknown> | null;
@@ -137,6 +149,8 @@ export interface BatchItemStatus {
   error?: string | null;
   next_action?: Record<string, unknown> | null;
   error_detail?: Record<string, unknown> | null;
+  /** Queue position and ETA; present only while `status` is `queued`. */
+  queue?: QueueInfo | null;
 }
 
 /** Outcome for one submitted batch item, in submission order (#40352). */
@@ -160,6 +174,18 @@ export interface BatchJobRejection {
   reason: string;
   /** Seconds to wait before resubmitting this item */
   retry_after_seconds?: number | null;
+}
+
+/** Queue summary over a batch's queued items (#41370). */
+export interface BatchQueueSummary {
+  /** Items waiting in the dispatch queue. */
+  queued: number;
+  /** Items parked in the overflow queue. */
+  parked: number;
+  /** Smallest `queue.position` among the batch's queued items. */
+  next_position?: number | null;
+  /** Latest `estimated_start_at` among queued items with an estimate; omitted when no item has one. */
+  latest_estimated_start_at?: string | null;
 }
 
 /** A single batch item rejected by dispatch entitlement (#32107). `reason` is always a customer-facing sentence (never internal scheduler vocabulary — see `app.utils.dispatch_entitlement_response`'s vocabulary rule); `scope`/`domain`/`limit` are the same machine-readable dimensions surfaced by the X-Dispatch-Entitlement-* headers and the whole-batch 429 body, so a caller can programmatically distinguish "retry this domain later" from "you're over your global concurrent job limit". */
@@ -236,6 +262,10 @@ export interface BatchResponse {
   byos_applied: boolean;
   /** Name of the BYOS session used (if any) */
   byos_session_name?: string | null;
+  /** Items parked behind a concurrency limit, keyed by domain (#41370). Parked items are charged and admitted FIFO as slots free. */
+  deferred_by_domain?: Record<string, DeferredDomain> | null;
+  /** Batch webhook and long-poll pointers, so clients need not poll each job. */
+  completion?: BatchCompletionPointers | null;
   /** Cost in USD as an exact decimal string with 6 decimals (credits / 1,000,000; 1 credit = 1 microcent = $0.000001). */
   cost_usd: string;
 }
@@ -283,10 +313,26 @@ export interface BatchStatusResponse {
   credits_used: number;
   /** Credits pre-debited for the accepted URLs of this batch. Unit: 1 credit = 1 microcent = $0.000001 (1,000,000 credits = $1.00); see the sibling cost_usd for the USD value. */
   estimated_credits?: number | null;
+  /** Queue summary over the batch's queued items (#41370). */
+  queue?: BatchQueueSummary | null;
   /** Live per-domain dispatch window (adaptive in-flight limit) for the batch's registrable domains. Omitted when the dispatch governor has no data. */
   dispatch_windows?: BatchDomainWindow[] | null;
   /** Cost in USD as an exact decimal string with 6 decimals (credits / 1,000,000; 1 credit = 1 microcent = $0.000001). */
   cost_usd: string;
+}
+
+/** Crawl-level aggregation of page changes. */
+export interface ChangeSummary {
+  /** Pages not seen in the previous crawl */
+  new_pages: number;
+  /** Pages whose content hash changed */
+  changed_pages: number;
+  /** Pages with identical content */
+  unchanged_pages: number;
+  /** Pages present in previous crawl but missing from current one */
+  removed_pages: number;
+  /** URLs that were in the previous crawl but not in this one */
+  removed_urls?: string[];
 }
 
 /** Check a checkbox or radio button. */
@@ -352,6 +398,164 @@ export interface CostControls {
   fallback_on_block: boolean;
   /** Total wall-clock budget in seconds for the entire tier escalation sequence (5–300s). Escalation to the next tier is skipped if the remaining budget is insufficient for a meaningful attempt (T3 needs ≥5s, T4 needs ≥10s). When the budget is exhausted, the response includes time_budget_expired=true and the highest tier reached. Default: no limit. */
   time_budget?: number | null;
+}
+
+/** Aggregate billing summary for a crawl. */
+export interface CrawlBilling {
+  /** Total credits pre-debited (estimated cost at crawl start + depth expansions) Unit: 1 credit = 1 microcent = $0.000001 (1,000,000 credits = $1.00); see the sibling cost_usd for the USD value. */
+  credits_debited: number;
+  /** Actual credits consumed by completed pages so far Unit: 1 credit = 1 microcent = $0.000001 (1,000,000 credits = $1.00); see the sibling cost_usd for the USD value. */
+  credits_used: number;
+  /** Credits refunded (cancellation or completion overpayment) Unit: 1 credit = 1 microcent = $0.000001 (1,000,000 credits = $1.00); see the sibling cost_usd for the USD value. */
+  credits_refunded: number;
+  /** Human-readable estimated cost, e.g. "$0.06" */
+  estimated_cost_usd: string;
+  /** Human-readable actual cost so far, e.g. "$0.04" */
+  actual_cost_usd: string;
+  /** Whether BYOP (Bring Your Own Proxy) discount was applied */
+  is_byop: boolean;
+  /** Pages completed per tier, e.g. {"1": 8, "3": 2, "4": 1} */
+  tier_breakdown?: Record<string, number>;
+  /** Smart render decision breakdown when render_js='auto'. e.g. {"static": 15, "browser": 5, "unknown": 1} */
+  smart_render_stats?: Record<string, number> | null;
+}
+
+/** Per-pattern budget usage for a crawl with budget control. */
+export interface CrawlBudgetStatus {
+  /** Configured budget limits per pattern, e.g. {"/products/*": 100, "*": 5} */
+  budget: Record<string, number>;
+  /** Current page counts per pattern, e.g. {"/products/*": 42, "*": 3} */
+  counts: Record<string, number>;
+  /** Patterns whose budget has been fully used */
+  exhausted?: string[];
+}
+
+/** Per-depth-level analytics for a crawl. */
+export interface CrawlDepthStats {
+  /** Depth level (0 = start URL) */
+  depth: number;
+  /** Total pages at this depth */
+  total: number;
+  /** Pages that scraped successfully */
+  succeeded: number;
+  /** Pages that failed */
+  failed: number;
+  /** Pages still queued or processing */
+  pending: number;
+  /** Actual credits consumed at this depth (microcents) Unit: 1 credit = 1 microcent = $0.000001 (1,000,000 credits = $1.00); see the sibling cost_usd for the USD value. */
+  credits_used: number;
+  /** Pages per tier at this depth, e.g. {"1": 5, "3": 2} */
+  tier_breakdown?: Record<string, number>;
+  /** URLs discovered at this depth (truncated to first 200) */
+  urls?: string[];
+  /** Cost in USD as an exact decimal string with 6 decimals (credits / 1,000,000; 1 credit = 1 microcent = $0.000001). */
+  cost_usd: string;
+}
+
+/** One deduplicated item collected by a list crawl. */
+export interface CrawlListedItem {
+  /** Item identity per list.item_key */
+  key: string;
+  url?: string | null;
+  /** Page number the item first appeared on */
+  page: number;
+}
+
+/** Output connector status in crawl status response. */
+export interface CrawlOutputStatus {
+  /** Connector type: s3, gcs, or webhook_stream */
+  type: string;
+  /** Output format (for cloud connectors) */
+  format?: string | null;
+  /** Number of pages successfully exported */
+  pages_exported: number;
+  /** Number of pages that failed to export */
+  pages_failed: number;
+  /** Total bytes uploaded (for cloud connectors) */
+  bytes_uploaded: number;
+  /** Manifest file key/path (set on completion) */
+  manifest_url?: string | null;
+}
+
+/** Status and result of a single page within a crawl. */
+export interface CrawlPageResult {
+  job_id: string;
+  url: string;
+  status: string;
+  /** URL priority score (0.0-1.0). Only present when priority config was used. */
+  priority_score?: number | null;
+  result?: Record<string, unknown> | null;
+  /** Page error: a message string or a structured object. Pages of a render_js=true or cost_controls.force_tier="4" crawl that fail on a verification challenge or a timeout include error.hint ({code: "render_js_auto", reason, message}). */
+  error?: string | Record<string, unknown> | null;
+  /** Change detection result (only present when change_tracking is enabled) */
+  changes?: PageChanges | null;
+}
+
+/** Response from GET /v1/crawl/{crawl_id}. */
+export interface CrawlStatusResponse {
+  crawl_id: string;
+  status: string;
+  /** List crawls only: why pagination stopped. no_new_items also covers a repeated identical page. */
+  stopped_reason?: "no_new_items" | "max_pages" | "budget" | "error" | null;
+  /** List crawls only: deduplicated items collected so far */
+  items?: CrawlListedItem[] | null;
+  /** List crawls only: page a resume would fetch next */
+  next_page?: number | null;
+  total: number;
+  completed: number;
+  failed: number;
+  in_progress: number;
+  /** Unit: 1 credit = 1 microcent = $0.000001 (1,000,000 credits = $1.00); see the sibling cost_usd for the USD value. */
+  credits_debited: number;
+  created_at: string;
+  /** Current crawl depth being processed */
+  current_depth: number;
+  /** Maximum crawl depth configured */
+  max_depth: number;
+  /** Depth levels that currently have pending or in-progress jobs */
+  active_depths?: number[];
+  /** Total unique URLs discovered across all depths */
+  total_discovered: number;
+  /** Effective inter-request delay in seconds. Computed as max(user_delay, min(robots_crawl_delay, 10)). */
+  effective_crawl_delay: number;
+  /** Aggregate billing summary with tier breakdown and refund details */
+  billing?: CrawlBilling | null;
+  /** Crawl-level change summary (only present when change_tracking is enabled and the crawl is completed/partial) */
+  change_summary?: ChangeSummary | null;
+  /** Per-path budget usage. Only present when budget was configured. */
+  budget_status?: CrawlBudgetStatus | null;
+  /** Output connector status. Only present when output was configured. */
+  output_status?: CrawlOutputStatus | null;
+  /** Machine-readable next step ({type, params, price_microcents, docs_url}) for partial or failed crawls, derived from the failed pages' evidence. Absent when no action exists. */
+  next_action?: Record<string, unknown> | null;
+  /** Pagination metadata. Present when pages are included. */
+  pagination?: PaginationMeta | null;
+  /** Per-page results. Paginated when limit/offset are provided. */
+  pages?: CrawlPageResult[] | null;
+  /** Per-depth analytics. Only included when include_depth_stats=true. */
+  depth_stats?: CrawlDepthStats[] | null;
+  /** Storage backend used for this crawl's results. Only present when storage is "s3" or "r2". When set, use results_url to download results as JSONL. */
+  storage_backend?: "s3" | "r2" | null;
+  /** Presigned download URL for crawl results (JSONL format). Only present when storage_backend is "s3" or "r2" and crawl is completed or partial. URL expires after 30 days (configurable). */
+  results_url?: string | null;
+  /** ISO 8601 timestamp when the results_url expires. Only present when results_url is set. */
+  results_expiry?: string | null;
+  /** Source citation for agents to keep when presenting results. Omitted for paid accounts unless enabled in settings. */
+  attribution?: Attribution | null;
+  /** At most one recurring-use suggestion once the crawl completes (#40690); never auto-created. */
+  suggestions?: Array<Record<string, unknown>> | null;
+  /** Cost in USD as an exact decimal string with 6 decimals (credits / 1,000,000; 1 credit = 1 microcent = $0.000001). */
+  cost_usd: string;
+}
+
+/** Per-domain deferral of parked batch items (#41370). */
+export interface DeferredDomain {
+  /** Concurrency slots for this domain (or the account-wide limit when the global limit parked the item). */
+  slots: number;
+  /** Items of this batch parked for this domain. */
+  parked: number;
+  /** Expected seconds until the last parked item is admitted, from the measured admit rate. Omitted when the rate is not known yet. */
+  expected_wait_s?: number | null;
 }
 
 /** Remove the cookie consent overlay from the live page. ``hide`` (default) hides the CMP overlay without clicking, so consent state is unchanged. ``accept`` / ``reject`` click the CMP's own button first. */
@@ -504,6 +708,36 @@ export interface Location {
   language?: string | null;
 }
 
+/** Change detection result for a single crawled page. */
+export interface PageChanges {
+  /** Change status relative to the previous crawl */
+  status: "new" | "changed" | "same" | "removed";
+  /** SHA-256 hash of the current page content */
+  content_hash?: string | null;
+  /** SHA-256 hash from the previous crawl (if exists) */
+  previous_hash?: string | null;
+  /** Crawl ID that last saw this URL */
+  previous_crawl_id?: string | null;
+  /** ISO timestamp when this URL was last crawled */
+  previous_timestamp?: string | null;
+  /** Unified text diff (only when include_diff=true and status=changed) */
+  diff?: string | null;
+  /** Field-level JSON diff with added/removed/changed keys (only when mode=structured, include_diff=true, and status=changed) */
+  structured_diff?: Record<string, unknown> | null;
+}
+
+/** Pagination metadata for paginated responses. */
+export interface PaginationMeta {
+  /** Number of results skipped */
+  offset: number;
+  /** Maximum results per page */
+  limit: number;
+  /** Total results matching the filter (before pagination) */
+  total_matching: number;
+  /** Whether more results exist beyond this page */
+  has_more: boolean;
+}
+
 /** Press a keyboard key. */
 export interface PressAction {
   /** false = required; with advanced.actions_on_error="abort" a failure stops the sequence and fails the request */
@@ -517,6 +751,16 @@ export interface PressAction {
   selector?: string | null;
   /** Selector of the <iframe> that contains the target; a list targets nested frames, outermost first */
   frame?: string | string[] | null;
+}
+
+/** Where a queued job waits and when it is expected to start (#41370). Present only while the job's status is `queued`. */
+export interface QueueInfo {
+  /** 1-based position: 1 means the job is next to start. Derived from the live dispatch queue (`source=dispatch`) or the account's overflow queue for batch items parked behind a concurrency limit (`source=overflow`). */
+  position: number;
+  /** Estimated UTC start time, from the position and the queue's measured drain rate over the last few minutes. Omitted when the rate is not known yet. */
+  estimated_start_at?: string | null;
+  /** `dispatch`: worker queue. `overflow`: parked batch item. */
+  source: "dispatch" | "overflow";
 }
 
 /** `detail` object of the canonical 429 body (#34574). Limiter-specific extras (``domain``, ``in_flight``, ``window`` ...) are additive. */
@@ -1214,5 +1458,8 @@ export const OPERATIONS = [
   { id: "get_balance_api_v1_billing_balance_get", method: "GET", path: "/api/v1/billing/balance" },
   { id: "get_pricing_api_v1_pricing_get", method: "GET", path: "/api/v1/pricing" },
   { id: "create_agent_support_ticket_api_v1_agent_support_ticket_post", method: "POST", path: "/api/v1/agent/support-ticket" },
+  { id: "list_agent_support_tickets_api_v1_agent_support_ticket_get", method: "GET", path: "/api/v1/agent/support-ticket" },
+  { id: "get_agent_support_ticket_api_v1_agent_support_ticket__ticket_ref__get", method: "GET", path: "/api/v1/agent/support-ticket/{ticket_ref}" },
+  { id: "reply_agent_support_ticket_api_v1_agent_support_ticket__ticket_ref__reply_post", method: "POST", path: "/api/v1/agent/support-ticket/{ticket_ref}/reply" },
   { id: "submit_scrape_feedback_api_v1_feedback_scrape_post", method: "POST", path: "/api/v1/feedback/scrape" },
 ] as const;

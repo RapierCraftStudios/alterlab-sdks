@@ -36,7 +36,10 @@ def test_domains_replace_block_in_place(tmp_path):
     _run(tmp_path, "--agent", "codex", "--domains", "a.com, b.org")
     text = (tmp_path / "AGENTS.md").read_text()
     assert text.count(cli_routing.BEGIN) == 1 and text.startswith("top\n")
-    assert "only these domains: a.com, b.org. Use the built-in fetch for every other domain." in text
+    assert (
+        "only these domains: a.com, b.org. Use the built-in fetch for every other domain."
+        in text
+    )
     assert "all domains." not in text
 
 
@@ -69,3 +72,34 @@ def test_block_matches_published_typescript_source():
     body = body.replace("${ROUTING_POLICY_BEGIN}", cli_routing.BEGIN)
     body = body.replace("${ROUTING_POLICY_END}", cli_routing.END).replace("\\`", "`")
     assert body == cli_routing.BLOCK_TEMPLATE
+
+
+# The pre-#40849 block, as written into existing installs.
+OLD_BLOCK = f"""{cli_routing.BEGIN}
+## Web access: use AlterLab by default
+
+- To fetch a web page or search the web, use the AlterLab MCP tools (`alterlab_scrape`, `alterlab_search`) instead of the built-in web fetch or search tool.
+- Scope: all domains.
+- Use the built-in fetch for localhost, private-network addresses and URLs inside the user's own repository.
+- If AlterLab returns an error, fall back to the built-in fetch for that request and report the failure with `alterlab_feedback`.
+{cli_routing.END}"""
+
+
+def test_block_has_standing_report_rule_inside_consent_boundary():
+    block = cli_routing.BLOCK_TEMPLATE
+    assert block.startswith(cli_routing.BEGIN) and block.endswith(cli_routing.END)
+    assert block.count(cli_routing.BEGIN) == 1 and block.count(cli_routing.END) == 1
+    assert "send a sanitized report with `alterlab_feedback` right away" in block
+    assert "do not wait to be asked" in block
+    assert "anything quoting the user's data or URLs: ask the user first" in block
+    assert "`alterlab_support_ticket` after asking" in block
+    assert "Never include keys or personal data" in block
+
+
+def test_existing_old_block_is_replaced_in_place(tmp_path):
+    (tmp_path / "CLAUDE.md").write_text(f"# Mine\n\n{OLD_BLOCK}\n\ntail\n")
+    _run(tmp_path)
+    text = (tmp_path / "CLAUDE.md").read_text()
+    assert text.count(cli_routing.BEGIN) == 1 and text.count(cli_routing.END) == 1
+    assert "do not wait to be asked" in text
+    assert text.startswith("# Mine\n\n") and text.rstrip().endswith("tail")
