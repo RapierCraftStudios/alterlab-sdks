@@ -1,3 +1,7 @@
+<p align="center">
+  <a href="https://alterlab.io"><img src="https://alterlab.io/brand/marks/alterlab-scrape.svg" alt="AlterLab" width="96" /></a>
+</p>
+
 # unblock-fetch
 
 [![npm](https://img.shields.io/npm/v/unblock-fetch?logo=npm)](https://www.npmjs.com/package/unblock-fetch) [![downloads](https://img.shields.io/npm/dm/unblock-fetch)](https://www.npmjs.com/package/unblock-fetch) [![license](https://img.shields.io/badge/license-MIT-blue)](https://github.com/RapierCraftStudios/alterlab-sdks/blob/main/LICENSE) [![source](https://img.shields.io/badge/source-GitHub-181717?logo=github)](https://github.com/RapierCraftStudios/alterlab-sdks/tree/main/unblock-fetch/node)
