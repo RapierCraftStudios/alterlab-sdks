@@ -1,0 +1,47 @@
+{
+  "name": "alterlab-playwright-fallback",
+  "version": "0.1.0",
+  "description": "Wrap page.goto so a challenge or block page is fetched through AlterLab instead",
+  "keywords": [
+    "playwright",
+    "anti-bot",
+    "cloudflare",
+    "captcha",
+    "stealth",
+    "web-scraping",
+    "alterlab"
+  ],
+  "homepage": "https://alterlab.io/docs?utm_source=npm&utm_medium=package&utm_campaign=ecosystem",
+  "bugs": {
+    "url": "https://github.com/RapierCraftStudios/alterlab-sdks/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/RapierCraftStudios/alterlab-sdks.git",
+    "directory": "playwright-fallback/node"
+  },
+  "license": "MIT",
+  "author": "AlterLab (https://alterlab.io)",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "build": "tsc",
+    "test": "jest"
+  },
+  "dependencies": {
+    "unblock-fetch": "^0.1.0"
+  },
+  "devDependencies": {
+    "@types/jest": "^29.5.12",
+    "@types/node": "^20.10.4",
+    "jest": "^29.7.0",
+    "ts-jest": "^29.1.2",
+    "typescript": "^5.3.2"
+  }
+}

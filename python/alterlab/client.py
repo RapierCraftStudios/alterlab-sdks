@@ -46,6 +46,7 @@ from alterlab._failure_backoff import parse_failure_backoff_detail
 from alterlab.actions import ScrapeAction, parse_action_results, serialize_actions
 from alterlab.cli_auth import load_key
 from alterlab._namespaces import ParityMixin, SyncNamespace, UnexpectedResponseHook
+from alterlab._sync import install_sync_methods
 from alterlab.research import ResearchMixin
 from alterlab.resources.sessions import AsyncSessions, SyncSessions
 
@@ -248,8 +249,8 @@ class AdvancedOptions:
 
     Credit Costs:
     - render_js: Forces Tier 4 minimum (browser rendering) — Tier 4 cost applies, no separate add-on charge
-    - screenshot: +1 credit (requires render_js)
-    - generate_pdf: +2 credits (requires render_js)
+    - screenshot: +$0.0002 (requires render_js)
+    - generate_pdf: +$0.0004 (requires render_js)
     - ocr: +5 credits (refunded if no images found)
     - use_proxy: +1 credit
     - markdown: Free
@@ -290,9 +291,9 @@ class AdvancedOptions:
                 each page and only renders JS-heavy pages with a browser, using fast HTTP for static
                 pages. Saves 30–60% on mixed sites. Note: screenshot and generate_pdf require
                 ``render_js=True`` (not ``"auto"``), since they need guaranteed browser rendering.
-            screenshot: Capture full-page screenshot (+1 credit, requires render_js=True)
+            screenshot: Capture full-page screenshot (+$0.0002, requires render_js=True)
             markdown: Extract content as Markdown (free)
-            generate_pdf: Generate PDF of rendered page (+2 credits, requires render_js=True)
+            generate_pdf: Generate PDF of rendered page (+$0.0004, requires render_js=True)
             ocr: Extract text from images using OCR (+5 credits)
             use_proxy: Route request through premium proxy (+1 credit). Omit this argument to
                 allow platform-driven reactive proxy routing; pass False to request direct routing.
@@ -722,6 +723,26 @@ def _hint_from_response(
     return _coerce_hint(error.get("hint"))
 
 
+_SENSITIVE_HEADERS = ("x-api-key", "authorization", "proxy-authorization", "cookie")
+
+
+def _redact_response_credentials(response: Optional[httpx.Response]) -> None:
+    """Blank credential headers on the request behind ``response`` (#42594).
+
+    The exception keeps the response for inspection; ``response.request.headers``
+    would otherwise hand the API key to anything that logs or pickles the error.
+    """
+    if response is None:
+        return
+    try:
+        headers = response.request.headers
+    except RuntimeError:  # response built without a request
+        return
+    for name in _SENSITIVE_HEADERS:
+        if name in headers:
+            headers[name] = "[REDACTED]"
+
+
 class AlterLabAPIError(AlterLabError):
     """API error with status code and detail.
 
@@ -744,6 +765,7 @@ class AlterLabAPIError(AlterLabError):
         """
         self.status_code = status_code
         self.detail = detail
+        _redact_response_credentials(response)
         self.response = response
         self.hint = _hint_from_response(response)
         from ._transport import describe_detail, typed_fields
@@ -1184,8 +1206,8 @@ class AlterLab(ResearchMixin, ParityMixin):
         api_key: Optional[str] = None,
         base_url: str = "https://api.alterlab.io",
         timeout: int = 30,
-        max_retries: int = 3,
-        retry_delay: float = 1.0,
+        max_retries: int = 6,
+        retry_delay: float = 2.0,
         max_retry_wait: Optional[float] = _DEFAULT_MAX_RETRY_WAIT,
         on_unexpected_response: Optional[UnexpectedResponseHook] = None,
         max_concurrency_per_domain: int = 3,
@@ -1200,8 +1222,10 @@ class AlterLab(ResearchMixin, ParityMixin):
                 ``$XDG_CONFIG_HOME/alterlab/credentials.json``.
             base_url: API base URL (default: https://api.alterlab.io)
             timeout: Default request timeout in seconds
-            max_retries: Maximum number of retries for transient failures
-            retry_delay: Initial delay between retries in seconds (jittered
+            max_retries: Maximum number of attempts for transient failures
+                (default 6, about 30 s or more of total backoff on a 502/503/504
+                burst, bounded by ``max_retry_wait``)
+            retry_delay: Initial delay between retries in seconds (default 2.0, jittered
                 exponential backoff; a longer ``Retry-After`` takes precedence)
             max_retry_wait: Maximum total seconds one request may spend
                 sleeping between retries (default 60). When the next wait
@@ -1310,7 +1334,11 @@ class AlterLab(ResearchMixin, ParityMixin):
                         if not isinstance(detail, str) and isinstance(message, str):
                             detail = message
                     except Exception:
-                        detail = response.text
+                        from ._transport import summarize_error_body
+
+                        detail = summarize_error_body(
+                            response.status_code, response.text
+                        )
 
                     # Don't retry client errors (4xx except 429)
                     if (
@@ -1680,7 +1708,9 @@ class AlterLab(ResearchMixin, ParityMixin):
                 fetches fresh. A cache hit is billed at 50% of the price of the tier that produced
                 the stored result and the response carries ``cached``, ``age_seconds``,
                 ``fetched_at``, ``cache_tier`` and ``X-Cache: HIT``. When omitted, the API key's
-                default applies (3600 for new keys, 0 for existing ones).
+                default applies (3600 for new keys); without one, GET/HEAD requests use a
+                300-second window whose hits are billed at the lowest tier price. Send
+                ``max_age=0`` to opt out.
             webhook_url: URL to receive a ``job.completed`` or ``job.failed`` event when the
                 scrape finishes. This is a server-side notification side-effect and does not
                 affect client-side polling behavior — use ``sync=False`` to skip polling.
@@ -2637,7 +2667,7 @@ class AlterLab(ResearchMixin, ParityMixin):
 
         Args:
             url: URL to scrape
-            screenshot: Capture full-page screenshot (+1 credit)
+            screenshot: Capture full-page screenshot (+$0.0002)
             markdown: Convert to markdown (free)
             wait_for: CSS selector to wait for before capturing content
             **kwargs: Additional arguments passed to scrape()
@@ -3310,6 +3340,55 @@ class AlterLab(ResearchMixin, ParityMixin):
             payload["tag"] = tag
 
         response = await self._request_with_retry("POST", path, json=payload)
+        return response.json()
+
+    async def geocode(
+        self,
+        query: str,
+        *,
+        near: Optional[Any] = None,
+        city: Optional[str] = None,
+        country: Optional[str] = None,
+        max_results: int = 5,
+    ) -> Dict[str, Any]:
+        """Resolve an informal address or landmark description to ranked coordinates.
+
+        Charged as one search query; refunded when no candidate is found or every
+        provider fails (``billing.refunded_microcents``).
+
+        Args:
+            query: Informal address or landmark text (max 300 characters), e.g.
+                ``"Cafe Coffee Day, Indiranagar"`` or ``"a school 67 m away"``
+            near: Bias point as ``{"lat": .., "lng": ..}`` or a ``(lat, lng)`` pair
+            city: City or area name used to bias the search
+            country: ISO 3166-1 alpha-2 country code
+            max_results: Maximum candidates returned (1-10, default 5)
+
+        Returns:
+            ``{"query", "candidates", "sources_tried", "billing"}``; each candidate has
+            ``name``, ``address``, ``lat``, ``lng``, ``confidence`` (0-1), ``source``,
+            ``source_url`` and ``corroborated_by`` (see ``GeocodeResponse``).
+
+        Raises:
+            AlterLabAPIError: On API errors
+
+        Example:
+            res = await client.geocode("opposite Indiranagar metro station", city="Bangalore")
+            best = res["candidates"][0]
+            print(best["lat"], best["lng"], best["confidence"])
+        """
+        payload: Dict[str, Any] = {"query": query, "max_results": max_results}
+        if near is not None:
+            if isinstance(near, (tuple, list)):
+                near = {"lat": near[0], "lng": near[1]}
+            payload["near"] = near
+        if city is not None:
+            payload["city"] = city
+        if country is not None:
+            payload["country"] = country
+        response = await self._request_with_retry(
+            "POST", "/api/v1/geocode", json=payload
+        )
         return response.json()
 
     async def batch_search(
@@ -4021,224 +4100,6 @@ class AlterLabSync:
         """Synchronous version of scrape()."""
         return self._run(self._client.scrape(*args, **kwargs))
 
-    def scrape_many(self, *args, **kwargs) -> List[Any]:
-        """Index-aligned scrape of many URLs; see :meth:`AlterLab.scrape_many`."""
-        return self._run(self._client.scrape_many(*args, **kwargs))
-
-    def support_ticket(self, *args, **kwargs) -> Dict[str, Any]:
-        """Synchronous version of support_ticket()."""
-        return self._run(self._client.support_ticket(*args, **kwargs))
-
-    def report_scrape(self, *args, **kwargs) -> Dict[str, Any]:
-        """Synchronous version of report_scrape()."""
-        return self._run(self._client.report_scrape(*args, **kwargs))
-
-    def pricing(self) -> Dict[str, Any]:
-        """Synchronous version of pricing()."""
-        return self._run(self._client.pricing())
-
-    def news(self, *args, **kwargs) -> Any:
-        """Synchronous version of news()."""
-        return self._run(self._client.news(*args, **kwargs))
-
-    def keyword_ideas(self, **fields) -> Any:
-        """Synchronous version of keyword_ideas()."""
-        return self._run(self._client.keyword_ideas(**fields))
-
-    def serp(self, *args, **kwargs) -> Any:
-        """Synchronous version of serp()."""
-        return self._run(self._client.serp(*args, **kwargs))
-
-    def ai_visibility(self, *args, **kwargs) -> Any:
-        """Synchronous version of ai_visibility()."""
-        return self._run(self._client.ai_visibility(*args, **kwargs))
-
-    def screenshot(self, *args, **kwargs) -> Dict[str, Any]:
-        """Synchronous version of screenshot()."""
-        return self._run(self._client.screenshot(*args, **kwargs))
-
-    def estimate_cost(self, *args, **kwargs) -> Dict[str, Any]:
-        """Synchronous version of estimate_cost()."""
-        return self._run(self._client.estimate_cost(*args, **kwargs))
-
-    def hands_request(
-        self, method: str, path: str, body: Optional[Dict[str, Any]] = None
-    ) -> Any:
-        """Synchronous version of hands_request()."""
-        return self._run(self._client.hands_request(method, path, body))
-
-    def get_usage(self, *args, **kwargs) -> Dict[str, Any]:
-        """Synchronous version of get_usage()."""
-        return self._run(self._client.get_usage(*args, **kwargs))
-
-    def get_artifact(self, artifact_id: str) -> Dict[str, Any]:
-        """Synchronous version of get_artifact()."""
-        return self._run(self._client.get_artifact(artifact_id))
-
-    def get_artifact_url(self, artifact_id: str) -> Dict[str, Any]:
-        """Synchronous version of get_artifact_url()."""
-        return self._run(self._client.get_artifact_url(artifact_id))
-
-    def download_artifact(self, artifact_id: str, path: Any) -> str:
-        """Synchronous version of download_artifact()."""
-        return self._run(self._client.download_artifact(artifact_id, path))
-
-    def get_job_status(self, job_id: str, wait: int = 0) -> Dict[str, Any]:
-        """Synchronous version of get_job_status()."""
-        return self._run(self._client.get_job_status(job_id, wait=wait))
-
-    def wait_for_job(self, job_id: str, **kwargs) -> Dict[str, Any]:
-        """Synchronous version of wait_for_job()."""
-        return self._run(self._client.wait_for_job(job_id, **kwargs))
-
-    def batch_scrape(self, *args, **kwargs) -> Dict[str, Any]:
-        """Synchronous version of batch_scrape()."""
-        return self._run(self._client.batch_scrape(*args, **kwargs))
-
-    def resubmit_rejected(self, *args, **kwargs) -> Optional[Dict[str, Any]]:
-        """Synchronous version of resubmit_rejected()."""
-        return self._run(self._client.resubmit_rejected(*args, **kwargs))
-
-    def crawl(self, *args, **kwargs) -> Dict[str, Any]:
-        """Synchronous version of crawl()."""
-        return self._run(self._client.crawl(*args, **kwargs))
-
-    def get_crawl(self, *args, **kwargs) -> Dict[str, Any]:
-        """Synchronous version of get_crawl()."""
-        return self._run(self._client.get_crawl(*args, **kwargs))
-
-    def cancel_crawl(self, crawl_id: str) -> Dict[str, Any]:
-        """Synchronous version of cancel_crawl()."""
-        return self._run(self._client.cancel_crawl(crawl_id))
-
-    def export_crawl(self, crawl_id: str, **kwargs) -> bytes:
-        """Synchronous version of export_crawl().
-
-        Returns raw bytes of the export file. See AlterLabClient.export_crawl()
-        for full parameter documentation.
-        """
-        return self._run(self._client.export_crawl(crawl_id, **kwargs))
-
-    def crawl_and_wait(self, *args, **kwargs) -> Dict[str, Any]:
-        """Synchronous version of crawl_and_wait()."""
-        return self._run(self._client.crawl_and_wait(*args, **kwargs))
-
-    def search(self, *args, **kwargs) -> Dict[str, Any]:
-        """Synchronous version of search()."""
-        return self._run(self._client.search(*args, **kwargs))
-
-    def research(self, *args, **kwargs) -> Dict[str, Any]:
-        """Synchronous version of research()."""
-        return self._run(self._client.research(*args, **kwargs))
-
-    def get_research(self, *args, **kwargs) -> Dict[str, Any]:
-        """Synchronous version of get_research()."""
-        return self._run(self._client.get_research(*args, **kwargs))
-
-    def cancel_research(self, *args, **kwargs) -> Dict[str, Any]:
-        """Synchronous version of cancel_research()."""
-        return self._run(self._client.cancel_research(*args, **kwargs))
-
-    def wait_for_research(self, *args, **kwargs) -> Dict[str, Any]:
-        """Synchronous version of wait_for_research()."""
-        return self._run(self._client.wait_for_research(*args, **kwargs))
-
-    def research_events(self, *args, **kwargs) -> List[Dict[str, Any]]:
-        """Synchronous version of research_events()."""
-        return self._run(self._client.research_events(*args, **kwargs))
-
-    def get_research_plan(self, *args, **kwargs) -> Dict[str, Any]:
-        """Synchronous version of get_research_plan()."""
-        return self._run(self._client.get_research_plan(*args, **kwargs))
-
-    def update_research_plan(self, *args, **kwargs) -> Dict[str, Any]:
-        """Synchronous version of update_research_plan()."""
-        return self._run(self._client.update_research_plan(*args, **kwargs))
-
-    def approve_research(self, *args, **kwargs) -> Dict[str, Any]:
-        """Synchronous version of approve_research()."""
-        return self._run(self._client.approve_research(*args, **kwargs))
-
-    def batch_search(self, *args, **kwargs) -> Dict[str, Any]:
-        """Synchronous version of batch_search()."""
-        return self._run(self._client.batch_search(*args, **kwargs))
-
-    def get_search(self, *args, **kwargs) -> Dict[str, Any]:
-        """Synchronous version of get_search()."""
-        return self._run(self._client.get_search(*args, **kwargs))
-
-    def get_batch_search(self, *args, **kwargs) -> Dict[str, Any]:
-        """Synchronous version of get_batch_search()."""
-        return self._run(self._client.get_batch_search(*args, **kwargs))
-
-    def get_batch_status(self, *args, **kwargs) -> Dict[str, Any]:
-        """Synchronous version of get_batch_status()."""
-        return self._run(self._client.get_batch_status(*args, **kwargs))
-
-    def resume_batch(self, *args, **kwargs) -> Dict[str, Any]:
-        """Synchronous version of resume_batch()."""
-        return self._run(self._client.resume_batch(*args, **kwargs))
-
-    def get_approval(self, *args, **kwargs) -> Dict[str, Any]:
-        """Synchronous version of get_approval()."""
-        return self._run(self._client.get_approval(*args, **kwargs))
-
-    def get_tag_approval(self, *args, **kwargs) -> Dict[str, Any]:
-        """Synchronous version of get_tag_approval()."""
-        return self._run(self._client.get_tag_approval(*args, **kwargs))
-
-    def set_tag_approval(self, *args, **kwargs) -> Dict[str, Any]:
-        """Synchronous version of set_tag_approval()."""
-        return self._run(self._client.set_tag_approval(*args, **kwargs))
-
-    def map(self, *args, **kwargs) -> Dict[str, Any]:
-        """Synchronous version of map()."""
-        return self._run(self._client.map(*args, **kwargs))
-
-    def extract(self, *args, **kwargs) -> Dict[str, Any]:
-        """Synchronous version of extract()."""
-        return self._run(self._client.extract(*args, **kwargs))
-
-    def estimate_extraction_cost(self, *args, **kwargs) -> Dict[str, Any]:
-        """Synchronous version of estimate_extraction_cost()."""
-        return self._run(self._client.estimate_extraction_cost(*args, **kwargs))
-
-    def get_extraction_usage(self, *args, **kwargs) -> Dict[str, Any]:
-        """Synchronous version of get_extraction_usage()."""
-        return self._run(self._client.get_extraction_usage(*args, **kwargs))
-
-    def get_extraction_usage_summary(self, *args, **kwargs) -> Dict[str, Any]:
-        """Synchronous version of get_extraction_usage_summary()."""
-        return self._run(self._client.get_extraction_usage_summary(*args, **kwargs))
-
-    def scrape_html(self, *args, **kwargs) -> Dict[str, Any]:
-        """Synchronous version of scrape_html()."""
-        return self._run(self._client.scrape_html(*args, **kwargs))
-
-    def scrape_js(self, *args, **kwargs) -> Dict[str, Any]:
-        """Synchronous version of scrape_js()."""
-        return self._run(self._client.scrape_js(*args, **kwargs))
-
-    def scrape_pdf(self, *args, **kwargs) -> Dict[str, Any]:
-        """Synchronous version of scrape_pdf()."""
-        return self._run(self._client.scrape_pdf(*args, **kwargs))
-
-    def scrape_ocr(self, *args, **kwargs) -> Dict[str, Any]:
-        """Synchronous version of scrape_ocr()."""
-        return self._run(self._client.scrape_ocr(*args, **kwargs))
-
-    def list_scrape_templates(self, *args, **kwargs) -> Dict[str, Any]:
-        """Synchronous version of list_scrape_templates()."""
-        return self._run(self._client.list_scrape_templates(*args, **kwargs))
-
-    def get_scrape_template(self, slug: str) -> Dict[str, Any]:
-        """Synchronous version of get_scrape_template()."""
-        return self._run(self._client.get_scrape_template(slug))
-
-    def feedback(self, *args, **kwargs) -> Dict[str, Any]:
-        """Synchronous version of feedback()."""
-        return self._run(self._client.feedback(*args, **kwargs))
-
     def close(self):
         """Close the client and event loop."""
         self._run(self._client.close())
@@ -4251,3 +4112,8 @@ class AlterLabSync:
     def __exit__(self, exc_type, exc_val, exc_tb):
         """Context manager exit."""
         self.close()
+
+
+# Generated sync twins of every public AlterLab coroutine method, carrying the
+# async signatures (see alterlab/_sync.py).
+install_sync_methods(AlterLabSync, AlterLab, skip=("close",))

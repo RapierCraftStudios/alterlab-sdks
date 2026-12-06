@@ -3,7 +3,9 @@ web/public/openapi.json; do not edit.
 Regenerate: python scripts/generate_sdk_transport.py
 """
 
+import html as _html
 import json
+import re
 from typing import Any, Dict, List, Literal, Optional, Type, TypedDict, Union
 
 import httpx
@@ -52,7 +54,7 @@ class AdvancedOptionsSchema(_AdvancedOptionsSchemaRequired, total=False):
     session_headers: Union[Dict[str, Any], None]
     sticky_session: Union[str, None]
     sticky_session_ttl: Union[int, None]
-    actions: Union[List[Union["WaitAction", "WaitForAction", "ClickAction", "FillAction", "PressAction", "ScrollAction", "InfiniteScrollAction", "ScreenshotAction", "EvaluateAction", "DismissConsentAction", "SelectAction", "HoverAction", "ScrollIntoViewAction", "ClickTextAction", "ExtractAction", "CheckAction", "UncheckAction", "WaitEventAction", "SnapshotAction", "InspectAction", "DownloadAction"]], None]
+    actions: Union[List[Union["WaitAction", "WaitForAction", "ClickAction", "FillAction", "PressAction", "ScrollAction", "InfiniteScrollAction", "ScreenshotAction", "EvaluateAction", "DismissConsentAction", "SelectAction", "HoverAction", "ScrollIntoViewAction", "ClickTextAction", "ExtractAction", "ExtractImageAction", "CheckAction", "UncheckAction", "WaitEventAction", "SnapshotAction", "InspectAction", "DownloadAction"]], None]
 
 
 _AttributionRequired = TypedDict(
@@ -671,6 +673,24 @@ class ExtractAction(_ExtractActionRequired, total=False):
     frame: Union[str, List[str], None]
 
 
+_ExtractImageActionRequired = TypedDict(
+    "_ExtractImageActionRequired",
+    {
+        "optional": bool,
+        "observe": bool,
+        "type": Literal["extract_image"],
+        "selector": str,
+    },
+)
+
+
+class ExtractImageAction(_ExtractImageActionRequired, total=False):
+    """ExtractImageAction."""
+
+    timeout_ms: Union[int, None]
+    frame: Union[str, List[str], None]
+
+
 _FillActionRequired = TypedDict(
     "_FillActionRequired",
     {
@@ -1105,6 +1125,7 @@ ERROR_CODES = (
     "invalid_input",
     "invalid_manifest",
     "invalid_version",
+    "listing_capacity",
     "listing_degraded",
     "listing_internal_error",
     "listing_not_found",
@@ -1159,6 +1180,35 @@ TYPED_ERROR_FIELDS = (
     "auto_retry",
     "request_id",
 )
+
+
+_ERROR_BODY_LIMIT = 200
+_SCRIPT_STYLE_RE = re.compile(r"<(script|style|head)\b.*?</\1\s*>", re.I | re.S)
+_TAG_RE = re.compile(r"<[^>]*>")
+
+
+def summarize_error_body(status_code: int, text: Any) -> str:
+    """Short, tag-free summary of a non-JSON error body (e.g. an edge HTML page).
+
+    HTML becomes ``"HTTP <status> from edge"`` plus at most 200 characters of
+    the visible text; plain text is kept but capped at 200.
+    """
+    raw = text if isinstance(text, str) else ""
+    if not _TAG_RE.search(raw):
+        # Plain text (e.g. Cloudflare "error code: 1015"): keep, bounded.
+        plain = " ".join(raw.split())
+        if len(plain) > _ERROR_BODY_LIMIT:
+            plain = plain[: _ERROR_BODY_LIMIT - 3].rstrip() + "..."
+        return plain or f"HTTP {status_code} from edge"
+    stripped = _SCRIPT_STYLE_RE.sub(" ", raw)
+    stripped = _TAG_RE.sub(" ", stripped)
+    visible = " ".join(_html.unescape(stripped).split())
+    prefix = f"HTTP {status_code} from edge"
+    if not visible:
+        return prefix
+    if len(visible) > _ERROR_BODY_LIMIT:
+        visible = visible[: _ERROR_BODY_LIMIT - 3].rstrip() + "..."
+    return f"{prefix}: {visible}"
 
 
 def describe_detail(detail: Any) -> str:
@@ -1337,6 +1387,12 @@ class InvalidVersionError(AlterLabAPIError):
     code = "invalid_version"
 
 
+class ListingCapacityError(AlterLabAPIError):
+    """Typed error for code ``listing_capacity``."""
+
+    code = "listing_capacity"
+
+
 class ListingDegradedError(AlterLabAPIError):
     """Typed error for code ``listing_degraded``."""
 
@@ -1466,6 +1522,7 @@ ERROR_CLASSES: Dict[str, Type[AlterLabAPIError]] = {
     "invalid_input": InvalidInputError,
     "invalid_manifest": InvalidManifestError,
     "invalid_version": InvalidVersionError,
+    "listing_capacity": ListingCapacityError,
     "listing_degraded": ListingDegradedError,
     "listing_internal_error": ListingInternalError,
     "listing_not_found": ListingNotFoundError,

@@ -14,7 +14,7 @@
     "markdown",
     "headless-browser"
   ],
-  "homepage": "https://alterlab.io/docs/sdk/node",
+  "homepage": "https://alterlab.io/docs/sdk/node?utm_source=npm&utm_medium=registry&utm_campaign=ecosystem",
   "bugs": {
     "url": "https://github.com/RapierCraftStudios/alterlab-sdks/issues"
   },

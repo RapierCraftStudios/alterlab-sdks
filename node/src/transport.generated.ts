@@ -4,11 +4,11 @@
 
 import { AxiosError, isAxiosError } from "axios";
 
-/** Advanced scraping options with add-on costs (in microcents). Add-on Costs (see ADDON_MICROCENTS in pricing.py): - render_js: Forces Tier 4 ($0.004) — no extra surcharge - screenshot: +$0.0002 (200 microcents, requires render_js) - generate_pdf: +$0.0004 (400 microcents, requires render_js) - ocr: +$0.001 (1000 microcents) - use_proxy: +$0.0002 (200 microcents) - actions: included in the browser tier price (no per-action fee) - screenshot action: +$0.0002 (200 microcents) per captured image; failed captures are free - markdown: Free - wait_condition: Free */
+/** Advanced scraping options with add-on costs (in microcents). Add-on Costs (see ADDON_MICROCENTS in pricing.py): - render_js: Forces the browser tier (TIER_MICROCENTS["4"]) — no extra surcharge - screenshot: +$0.0002 (200 microcents, requires render_js true or 'auto') - generate_pdf: +$0.0004 (400 microcents, requires render_js) - ocr: +$0.001 (1000 microcents) - use_proxy: +$0.0002 (200 microcents) - actions: included in the browser tier price (no per-action fee) - screenshot action: +$0.0002 (200 microcents) per captured image; failed captures are free - markdown: Free - wait_condition: Free */
 export interface AdvancedOptions {
   /** Render JavaScript using headless browser (forces Tier 4 minimum). Set to "auto" for smart detection: probes each page and only renders JS-heavy pages with browser, using fast HTTP for static pages. Saves 30-60% on mixed sites. When a render_js=true request fails on a verification challenge or a timeout, the error includes a `hint` (see ForcedRenderHint) recommending render_js="auto". */
   render_js: boolean | "auto";
-  /** Capture full-page screenshot (+$0.0002, requires render_js) */
+  /** Capture full-page screenshot (+$0.0002, requires render_js true or "auto"). The capture runs on a browser worker; direct egress is the default price and proxied egress bills the proxied browser price. */
   screenshot: boolean;
   /** Extract content as Markdown (free) */
   markdown: boolean;
@@ -56,8 +56,8 @@ export interface AdvancedOptions {
   sticky_session?: string | null;
   /** Sticky-session lifetime in seconds (300–7200, default 1800). This governs how long the captured cookie jar bound to sticky_session is retained; after it the handle resolves to a fresh jar. The exit-IP pin is separate and shorter — it holds only for the upstream residential-session window (~10 minutes), so a TTL above that keeps the cookie jar alive while the exit IP may rotate. Ignored unless sticky_session is set. */
   sticky_session_ttl?: number | null;
-  /** Browser automation actions to execute after page load (max 20). Requires render_js=true. Selectors are CSS, or XPath when prefixed with '//' or 'xpath='. Actions execute sequentially; failed optional actions are skipped (don't abort the sequence). A failed required action (optional=false) aborts the sequence and fails the request when actions_on_error="abort". Results returned in action_results. The whole sequence shares one cumulative time budget of at most 60 s that starts after page load and is bounded by the request timeout/time_budget (less when that deadline is closer, so content extraction and screenshots still run); waits are shortened to fit it, and actions cut short or not run because the budget ran out are returned with success=false and error="action_budget_exhausted". Actions are included in the browser tier price (no per-action fee); each captured screenshot action is billed like advanced.screenshot (+$0.0002), and failed captures are free. */
-  actions?: Array<WaitAction | WaitForAction | ClickAction | FillAction | PressAction | ScrollAction | InfiniteScrollAction | ScreenshotAction | EvaluateAction | DismissConsentAction | SelectAction | HoverAction | ScrollIntoViewAction | ClickTextAction | ExtractAction | CheckAction | UncheckAction | WaitEventAction | SnapshotAction | InspectAction | DownloadAction> | null;
+  /** Browser automation actions to execute after page load (max 20). Requires render_js=true. Selectors are CSS, or XPath when prefixed with '//' or 'xpath='. Actions execute sequentially; failed optional actions are skipped (don't abort the sequence). A failed required action (optional=false) aborts the sequence and fails the request when actions_on_error="abort". Results returned in action_results. The whole sequence shares one cumulative time budget of at most 60 s that starts after page load and is bounded by the request timeout/time_budget (less when that deadline is closer, so content extraction and screenshots still run, so a slow page load or proxy leaves less); waits are shortened to fit it, and actions cut short or not run because the budget ran out are returned with success=false and error="action_budget_exhausted". Each action_results entry reports budget_ms and budget_used_ms. Actions are included in the browser tier price (no per-action fee); each captured screenshot action is billed like advanced.screenshot (+$0.0002), and failed captures are free. */
+  actions?: Array<WaitAction | WaitForAction | ClickAction | FillAction | PressAction | ScrollAction | InfiniteScrollAction | ScreenshotAction | EvaluateAction | DismissConsentAction | SelectAction | HoverAction | ScrollIntoViewAction | ClickTextAction | ExtractAction | ExtractImageAction | CheckAction | UncheckAction | WaitEventAction | SnapshotAction | InspectAction | DownloadAction> | null;
   /** What a failed required action (optional=false) does: "continue" (default) skips it like an optional one; "abort" skips the remaining actions and fails the request with error_code=browser_actions_aborted (refunded). */
   actions_on_error: "continue" | "abort";
 }
@@ -619,7 +619,7 @@ export interface EvaluateAction {
   /** true = after a successful state-changing action, wait for the page to settle and return an observation (URL, route change, readiness, bounded snapshot) in action_results */
   observe: boolean;
   type: "evaluate";
-  /** JavaScript to execute in page context (max 5120 chars). An expression (`document.title`) or a statement body using `return` (`return location.href`; it is wrapped in a function). Network APIs (fetch, XMLHttpRequest, WebSocket) and dynamic code execution (eval, Function constructor) are blocked. */
+  /** JavaScript to execute in page context (max 5120 chars). An expression (`document.title`) or a statement body using `return` (`return location.href`; it is wrapped in a function). Network APIs (fetch, XMLHttpRequest, WebSocket) and dynamic code execution (eval, Function constructor) are blocked. Runs for 10 s by default (timeout_ms); the result is cut at 1000 characters (result_truncated). */
   script: string;
   /** Action timeout in ms (100-30000, default 10000) */
   timeout_ms?: number | null;
@@ -636,6 +636,21 @@ export interface ExtractAction {
   selector: string;
   /** Attribute to return (e.g. 'href'); omit to return the visible text */
   attribute?: string | null;
+  /** Selector of the <iframe> that contains the target; a list targets nested frames, outermost first */
+  frame?: string | string[] | null;
+}
+
+/** Export an element's rendered image as base64 PNG, in the page's own session. Retrieves session-bound images (captchas, charts) that a plain fetch cannot reach. The result is JSON ``{content_type, bytes_base64, size}`` in ``action_results[].result``; an image that failed to load is an error. */
+export interface ExtractImageAction {
+  /** false = required; with advanced.actions_on_error="abort" a failure stops the sequence and fails the request */
+  optional: boolean;
+  /** true = after a successful state-changing action, wait for the page to settle and return an observation (URL, route change, readiness, bounded snapshot) in action_results */
+  observe: boolean;
+  type: "extract_image";
+  /** CSS selector, or XPath when prefixed with '//' or 'xpath=' of the image element (img, canvas, svg) to export */
+  selector: string;
+  /** Action timeout in ms (100-30000, default 10000) */
+  timeout_ms?: number | null;
   /** Selector of the <iframe> that contains the target; a list targets nested frames, outermost first */
   frame?: string | string[] | null;
 }
@@ -1001,6 +1016,7 @@ export const ERROR_CODES = [
   "invalid_input",
   "invalid_manifest",
   "invalid_version",
+  "listing_capacity",
   "listing_degraded",
   "listing_internal_error",
   "listing_not_found",
@@ -1091,6 +1107,87 @@ function headerValue(headers: unknown, name: string): string | null {
   return typeof raw === "string" || typeof raw === "number"
     ? String(raw)
     : null;
+}
+
+const SENSITIVE_HEADERS = new Set([
+  "x-api-key",
+  "authorization",
+  "proxy-authorization",
+  "cookie",
+  "set-cookie",
+]);
+const REDACTED = "[REDACTED]";
+
+function redactConfig(config: unknown): void {
+  if (!isObject(config)) return;
+  const headers = config.headers;
+  if (isObject(headers)) {
+    for (const key of Object.keys(headers)) {
+      if (SENSITIVE_HEADERS.has(key.toLowerCase())) headers[key] = REDACTED;
+    }
+  }
+  if (isObject(config.auth)) config.auth = { username: REDACTED, password: REDACTED };
+}
+
+/**
+ * Strip credentials from an axios error in place (#42594): the request config
+ * headers (`X-API-Key`, `Authorization`, cookies), the raw `request` (its
+ * `_header` text carries the key) and the same on `response`. Serialising the
+ * error with `util.inspect` / `JSON.stringify` then prints no secret.
+ */
+export function redactErrorCredentials<T extends object>(error: T): T {
+  const err = error as unknown as Record<string, unknown>;
+  redactConfig(err.config);
+  err.request = undefined;
+  const response = err.response;
+  if (isObject(response)) {
+    redactConfig(response.config);
+    response.request = undefined;
+  }
+  return error;
+}
+
+/**
+ * Redact the error and install `toJSON` / `util.inspect.custom` that expose
+ * only the safe fields (backstop for code that serialises the error).
+ */
+export function hardenError<T extends Error>(error: T): T {
+  redactErrorCredentials(error);
+  const cause = (error as { cause?: unknown }).cause;
+  if (isObject(cause)) redactErrorCredentials(cause);
+  const slim = (): Record<string, unknown> => {
+    const e = error as unknown as Record<string, unknown>;
+    const response = e.response as { status?: number; data?: unknown } | undefined;
+    return {
+      name: error.name,
+      message: error.message,
+      code: e.code,
+      status: response?.status ?? null,
+      retryable: e.retryable,
+      requestId: e.requestId,
+      data: response?.data,
+    };
+  };
+  Object.defineProperty(error, "toJSON", {
+    value: slim,
+    enumerable: false,
+    configurable: true,
+    writable: true,
+  });
+  Object.defineProperty(error, Symbol.for("nodejs.util.inspect.custom"), {
+    value: (
+      _depth: number,
+      options: unknown,
+      inspect?: (value: unknown, options: unknown) => string,
+    ): string => {
+      const safe = slim();
+      return inspect ? inspect(safe, options) : JSON.stringify(safe);
+    },
+    enumerable: false,
+    configurable: true,
+    writable: true,
+  });
+  return error;
 }
 
 /** Derive the typed fields from a failed axios request. */
@@ -1194,6 +1291,7 @@ export class AlterLabError extends AxiosError implements TypedErrorFields {
     );
     this.name = new.target.name;
     this.cause = source;
+    hardenError(this);
     this.code = fields.code;
     this.retryable = fields.retryable;
     this.retryAfterSeconds = fields.retryAfterSeconds;
@@ -1268,6 +1366,11 @@ export class InvalidManifestError extends AlterLabError {
 /** Typed error for code `invalid_version`. */
 export class InvalidVersionError extends AlterLabError {
   static readonly errorCode = "invalid_version";
+}
+
+/** Typed error for code `listing_capacity`. */
+export class ListingCapacityError extends AlterLabError {
+  static readonly errorCode = "listing_capacity";
 }
 
 /** Typed error for code `listing_degraded`. */
@@ -1392,6 +1495,7 @@ export const ERROR_CLASSES: Record<string, ErrorClass> = {
   "invalid_input": InvalidInputError,
   "invalid_manifest": InvalidManifestError,
   "invalid_version": InvalidVersionError,
+  "listing_capacity": ListingCapacityError,
   "listing_degraded": ListingDegradedError,
   "listing_internal_error": ListingInternalError,
   "listing_not_found": ListingNotFoundError,
@@ -1444,7 +1548,7 @@ export function toTypedError(error: unknown): unknown {
   const fields = typedErrorFields(error);
   if (fields.code in LEGACY_ERROR_CLASSES) {
     applyTypedFields(error, error);
-    return error;
+    return hardenError(error);
   }
   return new (errorClassFor(fields.code, error.response?.status))(error);
 }

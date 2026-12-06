@@ -6,7 +6,7 @@ license = "MIT"
 readme = "README.md"
 include = ["alterlab/data/*.json", "alterlab/cli_local/*.json"]
 authors = ["AlterLab <dev@alterlab.io>"]
-homepage = "https://alterlab.io"
+homepage = "https://alterlab.io/?utm_source=pypi&utm_medium=registry&utm_campaign=ecosystem"
 repository = "https://github.com/RapierCraftStudios/alterlab-sdks"
 documentation = "https://alterlab.io/docs/sdk/python"
 keywords = ["alterlab", "web-scraping", "web-data", "scraping-api", "ai-agents", "llm", "search-api", "markdown", "cli", "mcp"]

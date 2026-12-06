@@ -6,6 +6,7 @@ client and calls its retrying request helper; nothing here files feedback or
 tickets on its own (``on_unexpected_response`` only notifies the caller).
 """
 
+import inspect
 from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional
 from urllib.parse import quote
 
@@ -458,4 +459,8 @@ class SyncNamespace:
 
         call.__name__ = name
         call.__doc__ = attr.__doc__
+        try:
+            call.__signature__ = inspect.signature(attr)  # type: ignore[attr-defined]
+        except (TypeError, ValueError):
+            pass
         return call

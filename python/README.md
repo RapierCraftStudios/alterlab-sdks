@@ -1,7 +1,3 @@
-<p align="center">
-  <a href="https://alterlab.io"><img src="https://alterlab.io/brand/marks/alterlab-scrape.svg" alt="AlterLab" width="96" /></a>
-</p>
-
 # AlterLab Python SDK
 
 [![PyPI](https://img.shields.io/pypi/v/alterlab?logo=pypi&logoColor=white)](https://pypi.org/project/alterlab/) [![downloads](https://img.shields.io/pypi/dm/alterlab)](https://pypi.org/project/alterlab/) [![license](https://img.shields.io/badge/license-MIT-blue)](https://github.com/RapierCraftStudios/alterlab-sdks/blob/main/LICENSE) [![source](https://img.shields.io/badge/source-GitHub-181717?logo=github)](https://github.com/RapierCraftStudios/alterlab-sdks/tree/main/python)
@@ -115,7 +111,7 @@ No account needed: `alterlab detect <url>`, `alterlab doctor <url>`, `alterlab m
 Agents: `claude mcp add alterlab -- uvx alterlab mcp` runs a local stdio MCP server;
 `alterlab skill install` installs the agent skill.
 
-`alterlab routing-policy [--agent claude|codex|agents|cursor|copilot|windsurf] [--domains a.com,b.org] [--dir PATH]` writes the "use AlterLab for web tasks" policy into the client's project instructions file (`CLAUDE.md`, `AGENTS.md`, `.cursor/rules/alterlab.mdc`, ...). Re-running replaces the marked block in place; all other content is kept.
+`alterlab routing-policy [--agent claude|codex|agents|cursor|copilot|windsurf] [--domains a.com,b.org] [--dir PATH] [--print|--dry-run] [--yes]` writes the "use AlterLab for web tasks" policy into the client's project instructions file (`CLAUDE.md`, `AGENTS.md`, `.cursor/rules/alterlab.mdc`, ...). Re-running replaces the marked block in place; all other content is kept. `--print`/`--dry-run` shows the target path and block without writing; in an interactive terminal the command asks before writing unless `--yes` is given. The output says whether the file was created, updated or unchanged.
 
 ## Methods
 
@@ -313,6 +309,20 @@ response is a 202 with `next_action` (poll the search id).
 requests that use them are sent there. The response is the JSON of the endpoint used: `organic_results` from
 `/v1/serp`, `results` from the alias. See the
 [migration guide](https://alterlab.io/docs/migrations/search-to-serp).
+
+### `geocode(query, near=None, city=None, country=None, max_results=5)`
+
+Resolve an informal address or landmark description (for example "Lalbagh Botanical Garden")
+to ranked coordinates. Charged as one search query; refunded when no candidate is found. Coverage: the OpenStreetMap extract currently covers India only; outside India results come from web search alone and are less reliable.
+
+```python
+res = client.geocode("Lalbagh Botanical Garden", city="Bengaluru", country="in")
+best = res["candidates"][0]
+print(best["lat"], best["lng"], best["confidence"], best["source_url"])
+```
+
+`near` takes `{"lat": .., "lng": ..}` or a `(lat, lng)` pair. Candidates carry `confidence` (0-1),
+`source`, `source_url` and `corroborated_by`; types are in `alterlab.types` (`GeocodeResponse`).
 
 ### `research(query, **options)` and the research job methods
 

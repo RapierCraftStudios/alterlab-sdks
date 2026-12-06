@@ -1,4 +1,4 @@
-"""``alterlab listings init|validate|test|run|publish`` for Data Marketplace sellers (#38848).
+"""``alterlab listings init|validate|test|publish|run|status|results|search|get|quote`` for Data Marketplace sellers (#38848).
 
 A listing lives in a directory holding ``manifest.json`` and ``.listing-draft.json`` (the draft
 id once ``test`` or ``publish`` has created it). ``validate`` runs locally and mirrors the
@@ -11,6 +11,7 @@ is refused by the server until the last test covered this exact manifest and eve
 import json
 import os
 import re
+import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -210,14 +211,70 @@ def test(directory: Path) -> Dict[str, Any]:
         return _check(client.post(f"/api/v1/listings/drafts/{draft_id}/test"))
 
 
-def run(slug: str, inputs: Dict[str, Any], max_results: Optional[int] = None) -> Dict[str, Any]:
+DEFAULT_RUN_TIMEOUT = 300.0
+POLL_INTERVAL = 3.0
+
+
+def run(
+    slug: str,
+    inputs: Dict[str, Any],
+    max_results: Optional[int] = None,
+    timeout: float = DEFAULT_RUN_TIMEOUT,
+) -> Dict[str, Any]:
+    """Start a run and poll until it is terminal or ``timeout`` seconds pass (last view returned)."""
     body: Dict[str, Any] = {"input": inputs}
     if max_results is not None:
         body["max_results"] = max_results
     with _http() as client:
-        return _check(
+        view = _check(
             client.post(f"/api/v1/listings/{slug}/run", params={"wait": "true"}, json=body)
         )
+        deadline = time.monotonic() + timeout
+        while view.get("status") == "running" and view.get("run_id"):
+            if time.monotonic() >= deadline:
+                break
+            time.sleep(POLL_INTERVAL)
+            view = _check(client.get(f"/api/v1/listings/runs/{view['run_id']}"))
+        return view
+
+
+def status(run_id: str) -> Dict[str, Any]:
+    with _http() as client:
+        return _check(client.get(f"/api/v1/listings/runs/{run_id}"))
+
+
+def results(
+    run_id: str, limit: Optional[int] = None, offset: Optional[int] = None
+) -> Dict[str, Any]:
+    params = {k: v for k, v in (("limit", limit), ("offset", offset)) if v is not None}
+    with _http() as client:
+        return _check(client.get(f"/api/v1/listings/runs/{run_id}/results", params=params))
+
+
+def search(
+    query: Optional[str] = None,
+    category: Optional[str] = None,
+    limit: Optional[int] = None,
+    offset: Optional[int] = None,
+) -> Dict[str, Any]:
+    fields = (("q", query), ("category", category), ("limit", limit), ("offset", offset))
+    with _http() as client:
+        return _check(
+            client.get("/api/v1/listings", params={k: v for k, v in fields if v is not None})
+        )
+
+
+def get_listing(slug: str) -> Dict[str, Any]:
+    with _http() as client:
+        return _check(client.get(f"/api/v1/listings/{slug}"))
+
+
+def quote(slug: str, max_results: int = 100, version: Optional[int] = None) -> Dict[str, Any]:
+    body: Dict[str, Any] = {"max_results": max_results}
+    if version is not None:
+        body["version"] = version
+    with _http() as client:
+        return _check(client.post(f"/api/v1/listings/{slug}/quote", json=body))
 
 
 def publish(directory: Path) -> Dict[str, Any]:
@@ -243,6 +300,32 @@ def add_parser(sub) -> None:
     p.add_argument("slug")
     p.add_argument("--input", default="{}", help="JSON input matching the input_schema")
     p.add_argument("--max-results", type=int)
+    p.add_argument(
+        "--timeout",
+        type=float,
+        default=DEFAULT_RUN_TIMEOUT,
+        help="Seconds to keep polling a running run (default 300)",
+    )
+    for name, helptext in (
+        ("status", "Show the status of a run"),
+        ("results", "Fetch the result records of a run"),
+    ):
+        p = cmds.add_parser(name, help=helptext)
+        p.add_argument("run_id")
+        if name == "results":
+            p.add_argument("--limit", type=int)
+            p.add_argument("--offset", type=int)
+    p = cmds.add_parser("search", help="Search the public listing catalog")
+    p.add_argument("--query")
+    p.add_argument("--category")
+    p.add_argument("--limit", type=int)
+    p.add_argument("--offset", type=int)
+    p = cmds.add_parser("get", help="Show a listing's detail")
+    p.add_argument("slug")
+    p = cmds.add_parser("quote", help="Exact price and cap for a run")
+    p.add_argument("slug")
+    p.add_argument("--max-results", type=int, default=100)
+    p.add_argument("--version", type=int)
     lst.add_argument("--dir", default=".", help="Directory holding manifest.json")
 
 
@@ -265,7 +348,23 @@ def dispatch(args, emit) -> int:
             inputs = json.loads(args.input)
         except ValueError as exc:
             raise AlterLabError(f"--input is not valid JSON: {exc}")
-        emit(run(args.slug, inputs, args.max_results))
+        view = run(args.slug, inputs, args.max_results, args.timeout)
+        emit(view)
+        return 0 if view.get("status") not in ("running", "failed") else 1
+    if cmd == "status":
+        emit(status(args.run_id))
+        return 0
+    if cmd == "results":
+        emit(results(args.run_id, args.limit, args.offset))
+        return 0
+    if cmd == "search":
+        emit(search(args.query, args.category, args.limit, args.offset))
+        return 0
+    if cmd == "get":
+        emit(get_listing(args.slug))
+        return 0
+    if cmd == "quote":
+        emit(quote(args.slug, args.max_results, args.version))
         return 0
     emit(publish(directory))
     return 0

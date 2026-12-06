@@ -141,6 +141,16 @@ def _add_commands(sub) -> None:
     routing.add_argument(
         "--dir", default=".", help="Project root holding the instructions file"
     )
+    routing.add_argument(
+        "--print",
+        "--dry-run",
+        dest="dry_run",
+        action="store_true",
+        help="Print the target path and block without writing anything",
+    )
+    routing.add_argument(
+        "--yes", "-y", action="store_true", help="Write without asking for confirmation"
+    )
 
 
 DATA_COMMANDS = {
@@ -158,6 +168,23 @@ LOCAL_COMMANDS = {
     "doctor": cli_local.doctor,
     "robots": cli_local.robots,
 }
+
+
+def _routing_policy(args, domains: List[str]) -> int:
+    path, text, status = cli_routing.plan_policy(args.agent, Path(args.dir), domains)
+    if args.dry_run:
+        print(f"target: {path} (would be {status})")
+        print(cli_routing.render_block(domains))
+        return 0
+    if not args.yes and sys.stdin.isatty() and sys.stdout.isatty():
+        print(f"{path} will be {status}.", file=sys.stderr)
+        if input("Write it? [y/N] ").strip().lower() not in ("y", "yes"):
+            print("alterlab: aborted, nothing written", file=sys.stderr)
+            return 1
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+    print(f"{status}: {path}", file=sys.stderr)
+    return 0
 
 
 def _run(args) -> int:
@@ -182,9 +209,7 @@ def _run(args) -> int:
         return 0
     if cmd == "routing-policy":
         domains = [d.strip() for d in (args.domains or "").split(",") if d.strip()]
-        path = cli_routing.install_policy(args.agent, Path(args.dir), domains)
-        print(f"wrote: {path}", file=sys.stderr)
-        return 0
+        return _routing_policy(args, domains)
     if cmd == "fetch":
         return cli_data.cmd_fetch(args)
     if cmd == "hands":

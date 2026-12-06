@@ -296,11 +296,12 @@ def test_detect_and_robots_results(no_alterlab_network, capsys):
     assert result["sitemaps"] == ["https://e.com/s.xml"]
 
 
-def test_mcp_lists_full_bundled_tool_list():
+def test_mcp_lists_only_runnable_bundled_tools():
     tools = mcp_stdio.load_tool_definitions()
     reply = mcp_stdio.handle({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
-    assert [t["name"] for t in reply["result"]["tools"]] == [t["name"] for t in tools]
-    assert len(tools) >= 10
+    listed = [t["name"] for t in reply["result"]["tools"]]
+    assert listed == [t["name"] for t in tools if t["name"] in mcp_stdio.HANDLERS]
+    assert len(listed) >= 5 and len(listed) < len(tools)
     shared = (
         Path(__file__).resolve().parents[3] / "shared/mcp_tools/tool_definitions.json"
     )

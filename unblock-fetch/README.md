@@ -1,7 +1,3 @@
-<p align="center">
-  <a href="https://alterlab.io"><img src="https://alterlab.io/brand/marks/alterlab-scrape.svg" alt="AlterLab" width="96" /></a>
-</p>
-
 # unblock-fetch
 
 Fetch directly; use [AlterLab](https://alterlab.io) only when the site refuses the request. Requests that already work never leave your machine.

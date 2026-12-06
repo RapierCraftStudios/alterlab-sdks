@@ -5,12 +5,12 @@ build-backend = "poetry.core.masonry.api"
 [tool.poetry]
 name = "langchain-alterlab"
 version = "0.1.1"
-description = "LangChain integration for AlterLab web scraping API"
+description = "LangChain integration for AlterLab: document loader and tools that read, search and extract the live web"
 authors = ["AlterLab <dev@alterlab.io>"]
 license = "MIT"
 readme = "README.md"
 repository = "https://github.com/RapierCraftStudios/alterlab-sdks"
-homepage = "https://alterlab.io"
+homepage = "https://alterlab.io/?utm_source=pypi&utm_medium=registry&utm_campaign=ecosystem"
 documentation = "https://alterlab.io/docs/integrations/langchain"
 keywords = ["langchain", "alterlab", "web-scraping", "document-loader", "ai-agents"]
 classifiers = [

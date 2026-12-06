@@ -85,6 +85,43 @@ def load_key() -> Optional[str]:
         return None
 
 
+_RETRY_STATUSES = frozenset({429, 502, 503, 504})
+_RETRY_ATTEMPTS = 6
+_RETRY_DELAY = 2.0
+_RETRY_MAX_WAIT = 60.0
+
+
+def _send_with_retry(http: httpx.Client, method: str, path: str, sleep, **kwargs):
+    """Send with the SDK retry policy: jittered backoff, ``Retry-After`` honoured.
+
+    Retries 429/502/503/504 and network errors up to ``_RETRY_ATTEMPTS`` and
+    ``_RETRY_MAX_WAIT`` seconds of waiting, then returns the last response (or
+    raises the last network error).
+    """
+    from alterlab.client import _compute_retry_sleep, _parse_retry_after
+
+    waited = 0.0
+    for attempt in range(_RETRY_ATTEMPTS):
+        last = attempt == _RETRY_ATTEMPTS - 1
+        try:
+            resp = http.request(method, path, **kwargs)
+            retry_after = _parse_retry_after(resp.headers.get("Retry-After"))
+            if resp.status_code not in _RETRY_STATUSES:
+                return resp
+        except (httpx.TimeoutException, httpx.NetworkError):
+            if last:
+                raise
+            resp, retry_after = None, None
+        delay = _compute_retry_sleep(attempt, _RETRY_DELAY, retry_after)
+        if last or waited + delay > _RETRY_MAX_WAIT:
+            if resp is None:
+                raise httpx.NetworkError("retry budget exhausted")
+            return resp
+        waited += delay
+        sleep(delay)
+    return resp
+
+
 def login(
     email: str,
     agent_name: str = "alterlab-cli",
@@ -98,8 +135,12 @@ def login(
         base_url=base_url, timeout=30, headers={"User-Agent": "alterlab-cli"}
     )
     try:
-        resp = http.post(
-            "/api/v1/agent/signup", json={"email": email, "agent_name": agent_name}
+        resp = _send_with_retry(
+            http,
+            "POST",
+            "/api/v1/agent/signup",
+            sleep,
+            json={"email": email, "agent_name": agent_name},
         )
         if resp.status_code >= 400:
             print(f"alterlab: signup failed ({resp.status_code})", file=sys.stderr)
@@ -115,7 +156,9 @@ def login(
         interval = max(1, int(start.get("poll_interval", 5)))
         while time.monotonic() < deadline:
             sleep(interval)
-            poll = http.get(f"/api/v1/agent/signup/{start['signup_id']}")
+            poll = _send_with_retry(
+                http, "GET", f"/api/v1/agent/signup/{start['signup_id']}", sleep
+            )
             if poll.status_code >= 400:
                 print(f"alterlab: poll failed ({poll.status_code})", file=sys.stderr)
                 return 1

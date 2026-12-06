@@ -1,7 +1,3 @@
-<p align="center">
-  <a href="https://alterlab.io"><img src="https://alterlab.io/brand/marks/alterlab-scrape.svg" alt="AlterLab" width="96" /></a>
-</p>
-
 # alterlab
 
 [![npm](https://img.shields.io/npm/v/alterlab?logo=npm)](https://www.npmjs.com/package/alterlab) [![downloads](https://img.shields.io/npm/dm/alterlab)](https://www.npmjs.com/package/alterlab) [![license](https://img.shields.io/badge/license-MIT-blue)](https://github.com/RapierCraftStudios/alterlab-sdks/blob/main/LICENSE) [![source](https://img.shields.io/badge/source-GitHub-181717?logo=github)](https://github.com/RapierCraftStudios/alterlab-sdks/tree/main/node)
@@ -272,6 +268,21 @@ response is a 202 with `next_action` (poll the search id).
 requests that use them are sent there. The response is the JSON of the endpoint used: `organic_results` from
 `/v1/serp`, `results` from the alias. See the
 [migration guide](https://alterlab.io/docs/migrations/search-to-serp).
+
+### `geocode(request)`
+
+Resolve an informal address or landmark description to ranked coordinates (`POST /api/v1/geocode`).
+Charged as one search query; refunded when no candidate is found. Coverage: the OpenStreetMap extract currently covers India only; outside India results come from web search alone and are less reliable.
+
+```typescript
+const res = await client.geocode({
+  query: "Lalbagh Botanical Garden",
+  city: "Bengaluru",
+  country: "in",
+  near: { lat: 12.97, lng: 77.64 }, // optional bias point
+});
+const best = res.candidates[0]; // { name, lat, lng, confidence, source, source_url, ... }
+```
 
 ### `research(request)` and the research job methods
 

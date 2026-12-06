@@ -138,3 +138,77 @@ def test_run_posts_input_and_max_results(capsys, monkeypatch):
 
 def test_run_rejects_non_json_input(capsys):
     assert cli.main(["listings", "run", "acme-prices", "--input", "{nope"]) == 1
+
+
+def _no_sleep(monkeypatch):
+    monkeypatch.setattr(listings.time, "sleep", lambda s: None)
+
+
+def test_run_polls_until_terminal(capsys, monkeypatch):
+    _no_sleep(monkeypatch)
+    seen = []
+    polls = iter(["running", "completed"])
+
+    def handler(request):
+        seen.append((request.method, request.url.path))
+        if request.method == "POST":
+            return httpx.Response(200, json={"run_id": "r1", "status": "running"})
+        return httpx.Response(
+            200, json={"run_id": "r1", "status": next(polls), "results": [{"a": 1}]}
+        )
+
+    _mock(monkeypatch, handler)
+    assert cli.main(["listings", "run", "acme-prices"]) == 0
+    assert json.loads(capsys.readouterr().out)["status"] == "completed"
+    assert seen == [
+        ("POST", "/api/v1/listings/acme-prices/run"),
+        ("GET", "/api/v1/listings/runs/r1"),
+        ("GET", "/api/v1/listings/runs/r1"),
+    ]
+
+
+def test_run_times_out_with_last_view(capsys, monkeypatch):
+    clock = iter(range(0, 1000, 10))
+    monkeypatch.setattr(listings.time, "monotonic", lambda: next(clock))
+    _no_sleep(monkeypatch)
+
+    def handler(request):
+        return httpx.Response(200, json={"run_id": "r1", "status": "running"})
+
+    _mock(monkeypatch, handler)
+    assert cli.main(["listings", "run", "acme-prices", "--timeout", "30"]) == 1
+    assert json.loads(capsys.readouterr().out)["status"] == "running"
+
+
+def test_run_failed_exits_nonzero(capsys, monkeypatch):
+    _mock(monkeypatch, lambda r: httpx.Response(200, json={"run_id": "r1", "status": "failed"}))
+    assert cli.main(["listings", "run", "acme-prices"]) == 1
+
+
+def test_status_results_search_get_quote_paths(capsys, monkeypatch):
+    seen = []
+    quoted = []
+
+    def handler(request):
+        seen.append((request.method, request.url.path, dict(request.url.params)))
+        if request.method == "POST":
+            quoted.append(json.loads(request.content))
+        return httpx.Response(200, json={"ok": True})
+
+    _mock(monkeypatch, handler)
+    for argv in (
+        ["status", "r1"],
+        ["results", "r1", "--limit", "5", "--offset", "2"],
+        ["search", "--query", "shoes", "--category", "retail"],
+        ["get", "acme-prices"],
+        ["quote", "acme-prices", "--max-results", "50", "--version", "2"],
+    ):
+        assert cli.main(["listings", *argv]) == 0
+    assert seen == [
+        ("GET", "/api/v1/listings/runs/r1", {}),
+        ("GET", "/api/v1/listings/runs/r1/results", {"limit": "5", "offset": "2"}),
+        ("GET", "/api/v1/listings", {"q": "shoes", "category": "retail"}),
+        ("GET", "/api/v1/listings/acme-prices", {}),
+        ("POST", "/api/v1/listings/acme-prices/quote", {}),
+    ]
+    assert quoted == [{"max_results": 50, "version": 2}]

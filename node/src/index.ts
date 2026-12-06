@@ -44,6 +44,7 @@ export type { FailureBackoffOutcomeClass } from "./failure-backoff";
 import {
   applyTypedFields,
   toTypedError,
+  hardenError,
   type BatchStatusResponse,
   type BatchResponse as GeneratedBatchResponse,
   type CrawlStatusResponse as GeneratedCrawlStatusResponse,
@@ -930,6 +931,8 @@ export interface RecurringSuggestion {
 }
 
 export interface ScrapeResponse {
+  /** Set to `{type: "use_listing", params: {slug, health_state, health}}` when an Official Store listing covers this URL. */
+  next_action?: Record<string, unknown> | null;
   /** At most one schedule or crawl suggestion; present only for a recurring-looking series. */
   suggestions?: RecurringSuggestion[] | null;
   /** Request tag echoed from the submitted request, if any. */
@@ -949,6 +952,14 @@ export interface ScrapeResponse {
    * or when `follow_redirects` is false.
    */
   final_url?: string;
+  /**
+   * Canonical outcome. `target_unavailable` means the target site was dead (52x origin
+   * error, DNS failure, connection refused or TLS failure): the request is not billed and
+   * does not count against the success rate.
+   */
+  outcome?: string | null;
+  /** Human-readable reason when `outcome` is `target_unavailable`. */
+  outcome_reason?: string | null;
   /**
    * True if the scraper followed one or more redirects before reaching the final page
    * (`final_url !== url`). False when no redirect occurred.
@@ -2459,6 +2470,49 @@ export interface Coordinates {
   radius_km?: number;
 }
 
+export interface GeocodeRequest {
+  /** Informal address or landmark description (max 300 characters). */
+  query: string;
+  /** Bias point: candidates closer to it rank higher. */
+  near?: { lat: number; lng: number };
+  /** City or area name used to bias the search. */
+  city?: string;
+  /** ISO 3166-1 alpha-2 country code. */
+  country?: string;
+  /** Maximum candidates returned (1-10, default 5). */
+  max_results?: number;
+}
+
+export interface GeocodeSourceRef {
+  source: string;
+  source_url: string;
+}
+
+export interface GeocodeCandidate {
+  name: string;
+  address?: string | null;
+  lat: number;
+  lng: number;
+  /** 0-1, higher when sources agree. */
+  confidence: number;
+  /** Provider that produced the candidate. */
+  source: string;
+  /** Page the candidate came from. */
+  source_url: string;
+  corroborated_by: GeocodeSourceRef[];
+}
+
+export interface GeocodeResponse {
+  query: string;
+  candidates: GeocodeCandidate[];
+  sources_tried: string[];
+  billing: {
+    charged_microcents: number;
+    refunded_microcents: number;
+    billed_microcents: number;
+  };
+}
+
 export interface BatchSearchRequest {
   queries: string[];
   /** Spend-attribution tag (^[a-z0-9][a-z0-9_.-]{0,63}$, max 20 active tags per organization); echoed in the response. */
@@ -3371,6 +3425,7 @@ export class RateLimitError extends AxiosError {
     );
     this.name = "RateLimitError";
     this.cause = source;
+    hardenError(this);
 
     const headerRetryMs = parseRetryAfterMs(headers["retry-after"]);
     const bodyRetry = detail?.retry_after_seconds;
@@ -3431,6 +3486,7 @@ export class InsufficientFundsError extends AxiosError {
     );
     this.name = "InsufficientFundsError";
     this.cause = source;
+    hardenError(this);
 
     const body = source.response?.data;
     const isObj = (v: unknown): v is Record<string, unknown> =>
@@ -3703,7 +3759,7 @@ export class AlterLab {
           if (retryAfterMs !== null) onRateLimited?.(retryAfterMs);
           if (rateLimitError.terminal) break;
         } else {
-          lastError = axiosError;
+          lastError = hardenError(axiosError);
         }
         const remainingAttempts = this.maxRetries - attempt - 1;
         if (remainingAttempts <= 0) break;
@@ -4654,6 +4710,19 @@ export class AlterLab {
       method: "POST",
       url: useSerp ? "/api/v1/serp" : "/api/v1/search",
       data,
+    });
+  }
+
+  /**
+   * Resolve an informal address or landmark description to ranked coordinates
+   * (POST /api/v1/geocode). Charged as one search query; refunded when no candidate is found
+   * or every provider fails (`billing.refunded_microcents`).
+   */
+  async geocode(request: GeocodeRequest): Promise<GeocodeResponse> {
+    return this.requestWithRetry<GeocodeResponse>({
+      method: "POST",
+      url: "/api/v1/geocode",
+      data: request,
     });
   }
 

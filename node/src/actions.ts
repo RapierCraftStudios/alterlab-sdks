@@ -120,7 +120,9 @@ export interface ScreenshotAction extends ActionCommon {
 
 /**
  * Run JavaScript in the page context (max 5120 chars); its return value is the
- * action result. Network APIs and dynamic code execution are rejected.
+ * action result. Network APIs and dynamic code execution are rejected (422).
+ * Runs for 10 s by default (`timeout_ms`); the result is cut at 1000 characters
+ * and `result_truncated` is set on the action result.
  */
 export interface EvaluateAction extends ActionCommon, ActionTimeout {
   type: "evaluate";

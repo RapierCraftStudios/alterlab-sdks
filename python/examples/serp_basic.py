@@ -1,8 +1,8 @@
 """Basic SERP scraping examples using the AlterLab API.
 
 Demonstrates how to:
-- Execute a Google SERP scrape with ad extraction
-- Parse organic results and ad placements
+- Execute a Google SERP scrape
+- Parse organic results
 - Handle common errors (401, 402, 422, 503)
 - Poll for async results
 """
@@ -19,16 +19,16 @@ BASE_URL = "https://api.alterlab.io/v1/serp"
 def serp_search(query: str, **kwargs: Any) -> Dict[str, Any]:
     """Execute a SERP scrape and return the full response.
 
-    The /v1/serp endpoint uses browser-tier rendering (T4) to capture ads,
-    organic results, and rich SERP data from Google. Cost: ~$0.004/request.
+    The /v1/serp endpoint uses browser-tier rendering (T4) to return
+    structured organic results from Google. Cost: ~$0.004/request.
 
     Args:
         query: Search query string (max 500 chars).
         **kwargs: Additional SerpRequest fields (search_engine, device, country,
-                  include_ads, brand_domain, resolve_redirects, etc.)
+                  etc.)
 
     Returns:
-        Full SerpResponse dict with organic_results, ads, rich results, and cost.
+        Full SerpResponse dict with organic_results and cost.
 
     Raises:
         requests.HTTPError: On API errors (401, 402, 422, 503).
@@ -107,44 +107,23 @@ def handle_errors_example() -> None:
 def main() -> None:
     """Run basic SERP examples."""
 
-    # 1. Simple Google SERP search with ads
+    # 1. Simple Google SERP search
     print("=== Basic SERP Search ===")
     result = serp_search("best project management tools 2026")
     print(f"Query: {result['query']}")
     print(f"Organic results: {result['organic_count']}")
-    print(f"Ads found: {result['ads_count']}")
     print(f"Cost: ${result['cost_breakdown']['total_cost_usd']:.4f}")
 
     # Print first 3 organic results
     for i, item in enumerate(result["organic_results"][:3], 1):
         print(f"  {i}. {item['title']} — {item['url']}")
 
-    # 2. SERP search with ads breakdown by placement
-    print("\n=== Ad Placements ===")
-    result = serp_search("buy running shoes online", include_ads=True)
-    placements = result.get("ads_by_placement", {})
-    print(f"Top ads: {placements.get('top', 0)}")
-    print(f"Bottom ads: {placements.get('bottom', 0)}")
-    print(f"Shopping ads: {placements.get('shopping', 0)}")
-
-    for ad in result["ads"][:3]:
-        print(f"  [{ad['placement']}] {ad['headline']} — {ad['display_url']}")
-
-    # 3. Mobile SERP (different ad layout)
+    # 2. Mobile SERP
     print("\n=== Mobile SERP ===")
     result = serp_search("pizza delivery near me", device="mobile", country="US")
     print(f"Mobile organic results: {result['organic_count']}")
-    print(f"Mobile ads: {result['ads_count']}")
-    if result.get("local_results"):
-        print(f"Local pack results: {len(result['local_results'])}")
 
-    # 4. SERP without ads (faster, organic only)
-    print("\n=== Organic Only (no ads) ===")
-    result = serp_search("python asyncio tutorial", include_ads=False)
-    print(f"Organic results: {result['organic_count']}")
-    print(f"Ads: {result['ads_count']} (should be 0)")
-
-    # 5. Error handling
+    # 3. Error handling
     print("\n=== Error Handling ===")
     handle_errors_example()
 

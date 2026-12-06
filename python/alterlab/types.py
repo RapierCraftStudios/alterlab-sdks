@@ -273,3 +273,32 @@ class JobStatusResponse(TypedDict, total=False):
     queue: Optional["QueueInfo"]
     created_at: Optional[str]
     completed_at: Optional[str]
+
+
+class GeocodeSourceRef(TypedDict):
+    source: str
+    source_url: str
+
+
+class GeocodeCandidate(TypedDict):
+    name: str
+    address: Optional[str]
+    lat: float
+    lng: float
+    confidence: float
+    source: str
+    source_url: str
+    corroborated_by: List[GeocodeSourceRef]
+
+
+class GeocodeBilling(TypedDict):
+    charged_microcents: int
+    refunded_microcents: int
+    billed_microcents: int
+
+
+class GeocodeResponse(TypedDict):
+    query: str
+    candidates: List[GeocodeCandidate]
+    sources_tried: List[str]
+    billing: GeocodeBilling

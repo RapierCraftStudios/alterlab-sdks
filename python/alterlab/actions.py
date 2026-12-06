@@ -355,7 +355,9 @@ class EvaluateAction:
     """Run JavaScript in the page context; its return value is the action result.
 
     Network APIs (fetch, XMLHttpRequest, WebSocket) and dynamic code execution
-    (eval, Function) are rejected by the API.
+    (eval, Function) are rejected by the API (422). Runs for 10 s by default;
+    the result is cut at 1000 characters and ``result_truncated`` is set on the
+    action result.
     """
 
     script: str

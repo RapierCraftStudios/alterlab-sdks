@@ -32,21 +32,58 @@ def client_from_env() -> AlterLabSync:
     return AlterLabSync(api_key=key)
 
 
+def _num(value: Any) -> Optional[float]:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        return float(value)
+    if isinstance(value, str):
+        try:
+            return float(value)
+        except ValueError:
+            return None
+    return None
+
+
 def _usd(resp: Dict[str, Any]) -> Optional[float]:
+    """Likely/actual USD. Credits are microcents (1 credit = 1e-6 USD)."""
+    for key in ("credits_used", "estimated_credits", "likely_credits"):
+        credits = _num(resp.get(key))
+        if credits is not None:
+            return credits / 1_000_000
     for key in ("estimated_cost_usd", "cost_usd"):
-        if isinstance(resp.get(key), (int, float)):
-            return float(resp[key])
+        usd = _num(resp.get(key))
+        if usd is not None:
+            return usd
     micro = resp.get("estimated_cost_microcents")
     if micro is None:
         billing = resp.get("billing") or {}
         micro = billing.get("final_cost_microcents", billing.get("total_credits"))
-    return micro / 1_000_000 if isinstance(micro, (int, float)) else None
+    micro = _num(micro)
+    return micro / 1_000_000 if micro is not None else None
+
+
+def _worst_usd(resp: Dict[str, Any]) -> Optional[float]:
+    """Worst-case USD for --max-cost; falls back to the likely cost."""
+    for key in ("max_credits", "max_possible_credits"):
+        credits = _num(resp.get(key))
+        if credits is not None:
+            return credits / 1_000_000
+    return _usd(resp)
 
 
 def report_cost(resp: Dict[str, Any], label: str = "cost") -> None:
     usd = _usd(resp)
     shown = f"${usd:.4f}" if usd is not None else "unknown"
-    print(f"alterlab: {label} {shown}", file=sys.stderr)
+    extra = ""
+    worst = _worst_usd(resp)
+    if label == "estimated" and worst is not None and worst != usd:
+        extra = f" (max ${worst:.4f})"
+    print(f"alterlab: {label} {shown}{extra}", file=sys.stderr)
+
+
+_CREDIT_KEYS = ("estimated_credits", "likely_credits", "min_credits", "max_credits")
+_CREDIT_KEYS += ("max_possible_credits",)
 
 
 def _estimate(
@@ -56,10 +93,33 @@ def _estimate(
     if kind in ("search", "map"):
         return {"estimated_cost_usd": None, "note": f"{kind} has no estimator"}
     quote = client.estimate_cost(url)
-    usd = _usd(quote)
-    if usd is not None and pages > 1:
-        quote = dict(quote, estimated_cost_usd=usd * pages, pages=pages)
+    if pages > 1:
+        scaled = dict(quote, pages=pages)
+        for key in _CREDIT_KEYS:
+            if _num(quote.get(key)) is not None:
+                scaled[key] = quote[key] * pages
+        usd = _num(quote.get("cost_usd"))
+        if usd is not None:
+            scaled["cost_usd"] = f"{usd * pages:.6f}"
+        for key in ("estimated_cost_usd",):
+            if _num(quote.get(key)) is not None:
+                scaled[key] = _num(quote[key]) * pages
+        if scaled == dict(quote, pages=pages) and _usd(quote) is not None:
+            scaled["estimated_cost_usd"] = _usd(quote) * pages
+        quote = scaled
     return quote
+
+
+def _check_cap(quote: Dict[str, Any], kind: str, args) -> None:
+    usd = _worst_usd(quote)
+    if usd is None:
+        raise CostCapError(
+            f"cannot enforce --max-cost for `{kind}`: no estimate available"
+        )
+    if usd > args.max_cost:
+        raise CostCapError(
+            f"worst-case ${usd:.4f} exceeds --max-cost ${args.max_cost:.4f}"
+        )
 
 
 def _gate(client, kind, url, args, pages: int = 1) -> bool:
@@ -67,19 +127,11 @@ def _gate(client, kind, url, args, pages: int = 1) -> bool:
     if not (args.estimate or args.max_cost is not None):
         return False
     quote = _estimate(client, kind, url, pages)
-    usd = _usd(quote)
     if args.estimate:
         emit(quote)
         report_cost(quote, "estimated")
         return True
-    if usd is None:
-        raise CostCapError(
-            f"cannot enforce --max-cost for `{kind}`: no estimate available"
-        )
-    if usd > args.max_cost:
-        raise CostCapError(
-            f"estimated ${usd:.4f} exceeds --max-cost ${args.max_cost:.4f}"
-        )
+    _check_cap(quote, kind, args)
     return False
 
 
@@ -194,15 +246,11 @@ def cmd_batch(args, client: AlterLabSync, stdin=None) -> int:
         raise AlterLabError("no URLs on stdin")
     if args.estimate or args.max_cost is not None:
         quote = _estimate(client, "batch", urls[0], pages=len(urls))
-        usd = _usd(quote)
         if args.estimate:
             emit(quote)
             report_cost(quote, "estimated")
             return 0
-        if usd is None or usd > args.max_cost:
-            raise CostCapError(
-                f"estimated {usd} exceeds --max-cost ${args.max_cost:.4f}"
-            )
+        _check_cap(quote, "batch", args)
     resp = client.batch_scrape([{"url": u} for u in urls])
     report_cost(resp)
     for item in _items(resp, ("jobs", "results")):

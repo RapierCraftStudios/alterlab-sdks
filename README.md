@@ -1,7 +1,3 @@
-<p align="center">
-  <a href="https://alterlab.io"><img src="https://alterlab.io/brand/marks/alterlab-scrape.svg" alt="AlterLab" width="96" /></a>
-</p>
-
 # AlterLab SDKs
 
 Official client libraries and integrations for [AlterLab](https://alterlab.io), the web data API for apps and AI agents: search, read and extract the live web, with automatic fallback from a direct fetch to full browser rendering. You pay only for successful requests.

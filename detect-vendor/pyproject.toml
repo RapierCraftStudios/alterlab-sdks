@@ -1,0 +1,42 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "detect-vendor"
+version = "0.1.0"
+description = "Identify which anti-bot vendor protects a URL"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.9"
+authors = [
+    { name = "AlterLab", email = "hello@alterlab.io" },
+]
+keywords = ["anti-bot", "waf", "detection", "cloudflare", "akamai", "datadome", "perimeterx", "imperva"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Internet :: WWW/HTTP",
+    "Topic :: Security",
+]
+dependencies = [
+    "httpx>=0.24.0",
+]
+
+[project.scripts]
+detect-vendor = "detect_vendor.cli:main"
+
+[project.optional-dependencies]
+dev = ["pytest>=7"]
+
+[project.urls]
+Homepage = "https://alterlab.io/?utm_source=pypi&utm_medium=readme&utm_campaign=detect-vendor"
+Repository = "https://github.com/RapierCraftStudios/alterlab-sdks"
+Issues = "https://github.com/RapierCraftStudios/alterlab-sdks/issues"

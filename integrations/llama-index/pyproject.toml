@@ -1,11 +1,11 @@
 [tool.poetry]
 name = "llama-index-readers-alterlab"
 version = "0.2.1"
-description = "LlamaIndex data reader for AlterLab web scraping API"
+description = "LlamaIndex data reader for AlterLab: load pages from the live web into documents for RAG"
 authors = ["AlterLab <dev@alterlab.io>"]
 license = "MIT"
 readme = "README.md"
-homepage = "https://alterlab.io"
+homepage = "https://alterlab.io/?utm_source=pypi&utm_medium=registry&utm_campaign=ecosystem"
 repository = "https://github.com/RapierCraftStudios/alterlab-sdks"
 documentation = "https://alterlab.io/docs/integrations/llamaindex"
 keywords = ["llama-index", "web-scraping", "rag", "data-reader", "alterlab"]

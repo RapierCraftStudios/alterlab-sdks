@@ -2,8 +2,8 @@
  * Basic SERP scraping examples using the AlterLab API.
  *
  * Demonstrates:
- * - Executing a Google SERP scrape with ad extraction
- * - Parsing organic results and ad placements
+ * - Executing a Google SERP scrape
+ * - Parsing organic results
  * - Handling common errors (401, 402, 422, 503)
  * - Polling for async results
  */
@@ -199,7 +199,7 @@ function handleSerpError(error: unknown): void {
 // ---------------------------------------------------------------------------
 
 async function main() {
-  // 1. Simple Google SERP search with ads
+  // 1. Simple Google SERP search
   console.log("=== Basic SERP Search ===");
   try {
     const result = await serpSearch({
@@ -207,7 +207,6 @@ async function main() {
     });
     console.log(`Query: ${result.query}`);
     console.log(`Organic results: ${result.organic_count}`);
-    console.log(`Ads found: ${result.ads_count}`);
     console.log(`Cost: $${result.cost_breakdown?.total_cost_usd.toFixed(4)}`);
 
     // Print first 3 organic results
@@ -218,26 +217,7 @@ async function main() {
     handleSerpError(error);
   }
 
-  // 2. SERP search with ad placement breakdown
-  console.log("\n=== Ad Placements ===");
-  try {
-    const result = await serpSearch({
-      query: "buy running shoes online",
-      include_ads: true,
-    });
-    const placements = result.ads_by_placement;
-    console.log(`Top ads: ${placements.top || 0}`);
-    console.log(`Bottom ads: ${placements.bottom || 0}`);
-    console.log(`Shopping ads: ${placements.shopping || 0}`);
-
-    for (const ad of result.ads.slice(0, 3)) {
-      console.log(`  [${ad.placement}] ${ad.headline} — ${ad.display_url}`);
-    }
-  } catch (error) {
-    handleSerpError(error);
-  }
-
-  // 3. Mobile SERP
+  // 2. Mobile SERP
   console.log("\n=== Mobile SERP ===");
   try {
     const result = await serpSearch({
@@ -246,23 +226,6 @@ async function main() {
       country: "US",
     });
     console.log(`Mobile organic results: ${result.organic_count}`);
-    console.log(`Mobile ads: ${result.ads_count}`);
-    if (result.local_results.length > 0) {
-      console.log(`Local pack results: ${result.local_results.length}`);
-    }
-  } catch (error) {
-    handleSerpError(error);
-  }
-
-  // 4. Organic only (no ads, faster)
-  console.log("\n=== Organic Only ===");
-  try {
-    const result = await serpSearch({
-      query: "typescript generics tutorial",
-      include_ads: false,
-    });
-    console.log(`Organic results: ${result.organic_count}`);
-    console.log(`Ads: ${result.ads_count} (should be 0)`);
   } catch (error) {
     handleSerpError(error);
   }

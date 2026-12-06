@@ -68,7 +68,7 @@ def test_block_matches_published_typescript_source():
     if not ts.exists():
         pytest.skip("web source not available")
     src = ts.read_text()
-    body = re.search(r"ROUTING_POLICY_BLOCK = `(.*?)`;", src, re.S).group(1)
+    body = re.search(r"ROUTING_POLICY_BLOCK = `(.*?)(?<!\\)`;", src, re.S).group(1)
     body = body.replace("${ROUTING_POLICY_BEGIN}", cli_routing.BEGIN)
     body = body.replace("${ROUTING_POLICY_END}", cli_routing.END).replace("\\`", "`")
     assert body == cli_routing.BLOCK_TEMPLATE

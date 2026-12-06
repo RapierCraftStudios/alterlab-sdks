@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Security (#42594): `AlterLabAPIError.response.request.headers` no longer carries the API key. Rotate any API key that may have been logged by an earlier version.
 - Add `research()`, `get_research()`, `cancel_research()`, `wait_for_research()`, `research_events()` and the plan methods (async and sync) for `/v1/research`.
 - Add `feedback()` (async and sync) for the public agent feedback API and an `alterlab feedback` CLI.
 - Add typed queue visibility (#41372): `alterlab.types.JobStatusResponse` (its `queue` typed as the
