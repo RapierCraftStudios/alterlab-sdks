@@ -20,7 +20,7 @@ requires-python = ">=3.10"
 dependencies = ["unblock-fetch>=0.1.0,<1.0", "httpx>=0.25.2,<1.0"]
 
 [project.urls]
-Homepage = "https://alterlab.io/?utm_source=pypi&utm_medium=package&utm_campaign=ecosystem"
+Homepage = "https://alterlab.io/?utm_source=pypi&utm_medium=registry&utm_campaign=ecosystem"
 Repository = "https://github.com/RapierCraftStudios/alterlab-sdks"
 Source = "https://github.com/RapierCraftStudios/alterlab-sdks/tree/main/playwright-fallback/python"
 "Bug Tracker" = "https://github.com/RapierCraftStudios/alterlab-sdks/issues"

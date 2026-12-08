@@ -2,7 +2,7 @@
 
 A [browser-use](https://github.com/browser-use/browser-use) custom action that reads a URL directly and calls [AlterLab](https://alterlab.io) only when the page is a challenge or block.
 
-Keywords: browser-use, anti-bot, cloudflare, captcha, ai-agents.
+Keywords: browser-use, website-compatibility, challenge-resolution, ai-agents.
 
 ## Install
 

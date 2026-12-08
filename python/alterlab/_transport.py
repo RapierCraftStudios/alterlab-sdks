@@ -42,6 +42,9 @@ _AdvancedOptionsSchemaRequired = TypedDict(
 class AdvancedOptionsSchema(_AdvancedOptionsSchemaRequired, total=False):
     """AdvancedOptionsSchema."""
 
+    screenshot_media: Union[Literal["gif", "mp4"], None]
+    screenshot_options: Union["ScreenshotOptions", None]
+    screenshot_delivery: Union["ScreenshotDelivery", None]
     use_proxy: bool
     proxy_integration_id: Union[str, None]
     proxy_country: Union[str, None]
@@ -280,6 +283,7 @@ class BatchResponse(_BatchResponseRequired, total=False):
 
     tag: Union[str, None]
     jobs: List["BatchJobEntry"]
+    warnings: Union[List[Dict[str, Any]], None]
     rejected_items: List["BatchRejectedItem"]
     docs_url: Union[str, None]
     byos_session_name: Union[str, None]
@@ -805,6 +809,22 @@ _PaginationMetaRequired = TypedDict(
 PaginationMeta = _PaginationMetaRequired
 
 
+_PdfOptionsRequired = TypedDict(
+    "_PdfOptionsRequired",
+    {
+        "landscape": bool,
+        "print_background": bool,
+    },
+)
+
+
+class PdfOptions(_PdfOptionsRequired, total=False):
+    """PdfOptions."""
+
+    format: Union[Literal["A3", "A4", "A5", "Legal", "Letter", "Tabloid"], None]
+    margin: Union[str, None]
+
+
 _PressActionRequired = TypedDict(
     "_PressActionRequired",
     {
@@ -880,6 +900,74 @@ _ScreenshotActionRequired = TypedDict(
 
 
 ScreenshotAction = _ScreenshotActionRequired
+
+
+_ScreenshotClipRequired = TypedDict(
+    "_ScreenshotClipRequired",
+    {
+        "x": int,
+        "y": int,
+        "width": int,
+        "height": int,
+    },
+)
+
+
+ScreenshotClip = _ScreenshotClipRequired
+
+
+_ScreenshotDeliveryRequired = TypedDict(
+    "_ScreenshotDeliveryRequired",
+    {
+        "type": Literal["s3"],
+        "credentials_ref": str,
+    },
+)
+
+
+class ScreenshotDelivery(_ScreenshotDeliveryRequired, total=False):
+    """ScreenshotDelivery."""
+
+    bucket: Union[str, None]
+    prefix: Union[str, None]
+    key_template: Union[str, None]
+
+
+_ScreenshotOptionsRequired = TypedDict(
+    "_ScreenshotOptionsRequired",
+    {
+        "full_page": bool,
+        "format": Literal["png", "jpeg", "webp"],
+        "reduced_motion": bool,
+        "omit_background": bool,
+    },
+)
+
+
+class ScreenshotOptions(_ScreenshotOptionsRequired, total=False):
+    """ScreenshotOptions."""
+
+    device: Union[Literal["desktop", "laptop", "tablet", "mobile"], None]
+    viewport: Union["ScreenshotViewport", None]
+    device_scale_factor: Union[float, None]
+    selector: Union[str, None]
+    clip: Union["ScreenshotClip", None]
+    quality: Union[int, None]
+    dark_mode: Union[bool, None]
+    block: Union[List[Literal["ads", "trackers", "chat_widgets"]], None]
+    pdf: Union["PdfOptions", None]
+
+
+_ScreenshotViewportRequired = TypedDict(
+    "_ScreenshotViewportRequired",
+    {
+        "width": int,
+        "height": int,
+    },
+)
+
+
+ScreenshotViewport = _ScreenshotViewportRequired
 
 
 _ScrollActionRequired = TypedDict(

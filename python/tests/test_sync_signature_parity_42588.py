@@ -42,8 +42,10 @@ def test_close_keeps_handwritten_loop_cleanup():
 
 def test_scrape_exposes_named_parameters():
     params = inspect.signature(AlterLabSync.scrape).parameters
-    assert "url" in params
-    assert len(params) > 3
+    assert {"url", "mode", "advanced", "actions"} <= set(params)
+    assert not {
+        n for n, p in params.items() if p.kind in (p.VAR_POSITIONAL, p.VAR_KEYWORD)
+    }
 
 
 def test_sync_method_delegates_through_run():

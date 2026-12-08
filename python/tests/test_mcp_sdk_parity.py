@@ -62,6 +62,7 @@ ALLOWLIST = {
     "read_alterlab_page": _ALIAS + " (scrape)",
     "search_alterlab": _ALIAS + " (search)",
     "alterlab_site_profile": "Keyless read-only REST lookup (GET /api/v1/domains/{domain}/profile); no SDK method yet",
+    "alterlab_notices": "Account notices (finished-batch summaries, mark read, #43276); MCP/agent UX, no SDK method yet",
     "alterlab_connect": "MCP connection bootstrap; meaningless once you hold an API key",
     "alterlab_create_account": "Account creation for keyless agents; MCP-only onboarding",
     "alterlab_create_api_key": "Key minting for keyless agents; MCP-only onboarding",

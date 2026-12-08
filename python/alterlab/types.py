@@ -256,6 +256,19 @@ class ExtractionMetadata(TypedDict, total=False):
 QUEUE_TIMEOUT_CODES = frozenset({"queue_timeout", "queue_expired"})
 
 
+class ScrapeResultBody(TypedDict, total=False):
+    """The ``result`` object of a completed job; extra keys are passed through.
+
+    ``outcome`` is the canonical outcome. ``target_unavailable`` means the target
+    site was dead (52x origin error, DNS failure, connection refused or TLS
+    failure): the request is not billed and does not count against the success
+    rate. ``outcome_reason`` is the human-readable reason in that case.
+    """
+
+    outcome: Optional[str]
+    outcome_reason: Optional[str]
+
+
 class JobStatusResponse(TypedDict, total=False):
     """Body of ``GET /api/v1/jobs/{id}`` (returned as a plain ``dict``).
 
@@ -267,7 +280,7 @@ class JobStatusResponse(TypedDict, total=False):
 
     job_id: str
     status: str
-    result: Optional[Dict[str, Any]]
+    result: Optional[ScrapeResultBody]
     error: Any
     next_action: Optional[Dict[str, Any]]
     queue: Optional["QueueInfo"]

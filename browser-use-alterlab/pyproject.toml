@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "browser-use action that reads a URL directly and falls back to AlterLab only when the page is blocked by an anti-bot challenge"
 readme = "README.md"
 license = { text = "MIT" }
-keywords = ["browser-use", "anti-bot", "cloudflare", "captcha", "ai-agents", "scraping", "alterlab"]
+keywords = ["browser-use", "website-compatibility", "challenge-resolution", "ai-agents", "scraping", "alterlab"]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",
@@ -20,7 +20,7 @@ requires-python = ">=3.10"
 dependencies = ["unblock-fetch>=0.1.0,<1.0"]
 
 [project.urls]
-Homepage = "https://alterlab.io/?utm_source=pypi&utm_medium=package&utm_campaign=ecosystem"
+Homepage = "https://alterlab.io/?utm_source=pypi&utm_medium=registry&utm_campaign=ecosystem"
 Repository = "https://github.com/RapierCraftStudios/alterlab-sdks"
 Source = "https://github.com/RapierCraftStudios/alterlab-sdks/tree/main/browser-use-alterlab"
 "Bug Tracker" = "https://github.com/RapierCraftStudios/alterlab-sdks/issues"

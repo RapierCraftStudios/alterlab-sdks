@@ -391,8 +391,16 @@ class ParityMixin:
         num_results: Optional[int] = None,
         page: Optional[int] = None,
         safe_search: Optional[bool] = None,
+        vertical: Optional[str] = None,
     ) -> Any:
-        """Structured search results (``POST /api/v1/serp``)."""
+        """Structured search results (``POST /api/v1/serp``).
+
+        ``search_engine``: google (default), bing, duckduckgo, baidu, naver or yandex.
+        ``vertical``: news, images, videos, shopping, maps, scholar, autocomplete, ai_mode,
+        jobs, trends, hotels, flights, patents, finance, youtube_search or amazon_search.
+        The last two need ``search_engine="youtube"`` / ``"amazon"`` respectively; every other
+        vertical needs ``search_engine="google"``.
+        """
         body = _clean(
             query=query,
             search_engine=search_engine,
@@ -403,6 +411,7 @@ class ParityMixin:
             num_results=num_results,
             page=page,
             safe_search=safe_search,
+            vertical=vertical,
         )
         return await self._parity._call("POST", "/api/v1/serp", body=body)  # type: ignore[attr-defined]
 

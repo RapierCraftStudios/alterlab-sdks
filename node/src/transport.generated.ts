@@ -10,6 +10,12 @@ export interface AdvancedOptions {
   render_js: boolean | "auto";
   /** Capture full-page screenshot (+$0.0002, requires render_js true or "auto"). The capture runs on a browser worker; direct egress is the default price and proxied egress bills the proxied browser price. */
   screenshot: boolean;
+  /** Capture a scrolling animated GIF or MP4 of the page (requires render_js true or "auto"). Disabled unless the operator enables ENABLE_SCREENSHOT_MEDIA; delivered as media_url. Priced as ADDON_MICROCENTS['screenshot_media'] once approved. */
+  screenshot_media?: "gif" | "mp4" | null;
+  /** Capture options for screenshot and generate_pdf: device presets, viewport, device_scale_factor, full_page, selector/clip, format/quality, dark_mode, reduced_motion, omit_background, block and PDF paper options. Applied after navigation; pricing is unchanged. Requires screenshot or generate_pdf. */
+  screenshot_options?: ScreenshotOptions | null;
+  /** Also upload the screenshot to your S3 bucket via a storage integration (requires screenshot=true). Delivery failure never fails the scrape. */
+  screenshot_delivery?: ScreenshotDelivery | null;
   /** Extract content as Markdown (free) */
   markdown: boolean;
   /** Generate PDF of rendered page (+$0.0004, requires render_js) */
@@ -254,6 +260,8 @@ export interface BatchResponse {
   accepted_urls: number;
   /** Count of URLs rejected by dispatch entitlement */
   rejected_urls: number;
+  /** Machine-readable warnings, e.g. `ignored_field` for an item key the API dropped (carries `index`, `field` and `hint`). Omitted when none. */
+  warnings?: Array<Record<string, string>> | null;
   /** Per-item reasons for every rejected URL — empty when rejected_urls is 0 */
   rejected_items?: BatchRejectedItem[];
   /** Documentation for partial batch acceptance. Present only when `rejected_items` is non-empty. */
@@ -380,7 +388,7 @@ export interface ClickTextAction {
 
 /** Cost control parameters for scraping requests. Tier levels: 1: curl - Direct HTTP, no fingerprinting ($0.0002) 2: http - curl_cffi with TLS fingerprinting ($0.0003) 3: proxied - curl_cffi with proxy ($0.002) 3.5: lightjs - T3 + JSON extraction without browser ($0.0025) 4: browser - Playwright full rendering ($0.004) */
 export interface CostControls {
-  /** Maximum credits to spend on this request */
+  /** Spend cap for this request in US dollars (the worker converts it to microcents: 1 = $1.00 = 1,000,000 microcents; 0.001 = $0.001 = 1,000 microcents). Unknown cost_controls keys are rejected with 422. */
   max_credits?: number | null;
   /** Maximum proxied bytes this request may use. When the proxied bytes would exceed it the fetch is aborted and the job ends with error code byte_cap_exceeded, uncharged. Default: no customer limit (the platform per-request proxy byte cap still applies). */
   max_bytes?: number | null;
@@ -753,6 +761,17 @@ export interface PaginationMeta {
   has_more: boolean;
 }
 
+export interface PdfOptions {
+  /** Paper size. Omit to keep the default page-sized PDF. */
+  format?: "A3" | "A4" | "A5" | "Legal" | "Letter" | "Tabloid" | null;
+  /** Landscape orientation */
+  landscape: boolean;
+  /** Margin on all sides, e.g. '10mm' or '0.5in' */
+  margin?: string | null;
+  /** Print background graphics */
+  print_background: boolean;
+}
+
 /** Press a keyboard key. */
 export interface PressAction {
   /** false = required; with advanced.actions_on_error="abort" a failure stops the sequence and fails the request */
@@ -809,6 +828,64 @@ export interface ScreenshotAction {
   type: "screenshot";
   /** Capture full page or just viewport */
   full_page: boolean;
+}
+
+export interface ScreenshotClip {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** Optional S3 delivery of the captured screenshot (#43043). */
+export interface ScreenshotDelivery {
+  /** Delivery type; only 's3' is supported */
+  type: "s3";
+  /** Id of an active, validated S3 storage integration you own. Credentials stay encrypted in the integration; they are never sent in the request. */
+  credentials_ref: string;
+  /** Optional bucket name; must equal the integration's bucket when given */
+  bucket?: string | null;
+  /** Optional key prefix appended to the integration prefix */
+  prefix?: string | null;
+  /** Object key after the prefix: [A-Za-z0-9._-] segments separated by '/' plus {job_id} and {filename}. Default: '{job_id}/{filename}' */
+  key_template?: string | null;
+}
+
+/** Capture options. Every field is optional; omitted fields keep legacy behaviour. */
+export interface ScreenshotOptions {
+  /** Named device preset (viewport, scale factor, and for tablet/mobile touch emulation). An explicit viewport or device_scale_factor overrides the preset. */
+  device?: "desktop" | "laptop" | "tablet" | "mobile" | null;
+  /** Viewport size */
+  viewport?: ScreenshotViewport | null;
+  /** Pixel ratio (2 = retina) */
+  device_scale_factor?: number | null;
+  /** Capture the full scrollable page */
+  full_page: boolean;
+  /** CSS selector of one element */
+  selector?: string | null;
+  /** Region to capture */
+  clip?: ScreenshotClip | null;
+  /** Image format */
+  format: "png" | "jpeg" | "webp";
+  /** Quality for jpeg/webp (1-100) */
+  quality?: number | null;
+  /** Emulate prefers-color-scheme */
+  dark_mode?: boolean | null;
+  /** Emulate prefers-reduced-motion */
+  reduced_motion: boolean;
+  /** Transparent background (png/webp only) */
+  omit_background: boolean;
+  /** Resource classes to block during capture */
+  block?: Array<"ads" | "trackers" | "chat_widgets"> | null;
+  /** Options for generate_pdf */
+  pdf?: PdfOptions | null;
+}
+
+export interface ScreenshotViewport {
+  /** Viewport width in CSS pixels */
+  width: number;
+  /** Viewport height in CSS pixels */
+  height: number;
 }
 
 /** Scroll the page in a direction by a number of viewport heights. */

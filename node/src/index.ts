@@ -391,6 +391,10 @@ export interface BillingDetails {
   savings?: number;
   /** Advisory on how to reduce cost next time. Internal. */
   optimization_suggestion?: string | null;
+  /** Class of the reason the request ended above its first tier, or `"none"`. Never a domain. */
+  escalation_reason?: string | null;
+  /** Cost charged for this response in microcents. */
+  cost_microcents?: number | null;
   /** Pre-flight likely cost for this request (see `estimateCost`), to compare with `total_credits`. */
   estimated_credits?: number | null;
   /** Whether a Bring-Your-Own-Proxy discount was applied. */
@@ -520,6 +524,59 @@ export interface ExtractionSelector {
 /** `{field: selector}` map (1-100 fields) for `extraction_selectors`. */
 export type ExtractionSelectors = Record<string, ExtractionSelector>;
 
+/** Options for `advanced.screenshot` and `advanced.generate_pdf`; applied after the page loads. */
+export interface ScreenshotOptions {
+  device?: "desktop" | "laptop" | "tablet" | "mobile";
+  viewport?: { width: number; height: number };
+  device_scale_factor?: number;
+  full_page?: boolean;
+  /** CSS selector of one element; mutually exclusive with `clip`. */
+  selector?: string;
+  clip?: { x: number; y: number; width: number; height: number };
+  format?: "png" | "jpeg" | "webp";
+  /** 1-100, jpeg and webp only. */
+  quality?: number;
+  dark_mode?: boolean;
+  reduced_motion?: boolean;
+  /** Transparent background (png and webp). */
+  omit_background?: boolean;
+  block?: Array<"ads" | "trackers" | "chat_widgets">;
+  pdf?: {
+    format?: "A3" | "A4" | "A5" | "Legal" | "Letter" | "Tabloid";
+    landscape?: boolean;
+    /** For example `"10mm"` or `"0.5in"`. */
+    margin?: string;
+    print_background?: boolean;
+  };
+}
+
+/** S3 delivery of the captured screenshot; requires `screenshot: true`. */
+export interface ScreenshotDelivery {
+  type?: "s3";
+  /** Id of an active, validated S3 storage integration you own. */
+  credentials_ref: string;
+  bucket?: string;
+  prefix?: string;
+  key_template?: string;
+}
+
+/** Final URL, status code, title and Open Graph tags of the captured page (present with `screenshot_url`). */
+export interface CaptureMetadata {
+  final_url?: string | null;
+  status_code?: number | null;
+  title?: string | null;
+  og_tags?: Record<string, string>;
+}
+
+/** Outcome of `screenshot_delivery` to your S3-compatible bucket. */
+export interface ScreenshotDeliveryResult {
+  credentials_ref: string;
+  status: string;
+  key?: string | null;
+  bytes?: number | null;
+  error?: string | null;
+}
+
 export interface ScrapeRequest {
   url: string;
   /** Set false to opt out of the recurring-use `suggestions` item on the response. */
@@ -543,6 +600,16 @@ export interface ScrapeRequest {
    */
   render_js?: boolean | "auto";
   screenshot?: boolean;
+  /**
+   * Capture options for `screenshot` and `generate_pdf`: device presets, viewport,
+   * retina scale, element or region capture, image format and quality, dark mode,
+   * reduced motion, request blocking and PDF paper options. Pricing is unchanged.
+   */
+  screenshot_options?: ScreenshotOptions;
+  /** Also write the screenshot to your S3-compatible bucket; the outcome returns as `screenshot_delivery`. */
+  screenshot_delivery?: ScreenshotDelivery;
+  /** Scrolling `gif` or `mp4` capture returned as `media_url`; rejected unless the operator enables it. */
+  screenshot_media?: "gif" | "mp4";
   markdown?: boolean;
   wait_for?: string;
   /** CSS selector or event to wait for before marking the page as done (e.g. `"networkidle"`). */
@@ -994,6 +1061,10 @@ export interface ScrapeResponse {
   size_bytes: number;
   tier_used?: string;
   screenshot_url?: string;
+  /** Final URL, status code, title and Open Graph tags of the captured page; present only with `screenshot_url`. */
+  capture_metadata?: CaptureMetadata | null;
+  /** Result of the S3 delivery requested with `screenshot_delivery`. */
+  screenshot_delivery?: ScreenshotDeliveryResult | null;
   /** Absolute, host-qualified URL of the generated PDF when `generate_pdf`/`mode: "pdf"` was requested. */
   pdf_url?: string;
   extracted_data?: Record<string, unknown>;
@@ -2080,6 +2151,12 @@ export interface CostEstimateResponse {
   max_credits?: number | null;
   /** Request parameters that shaped the range (render_js, egress, add-ons, cache). */
   drivers?: EstimateDriver[];
+  /** `account_history` when the tier is this account's recent outcome for the host, else `url_heuristic`. */
+  history_basis?: "account_history" | "url_heuristic" | null;
+  /** Successful requests behind an `account_history` prediction. */
+  history_samples?: number | null;
+  /** Share of those requests that settled on `estimated_tier`. */
+  history_tier_share?: number | null;
 }
 
 /** Long-poll window (seconds) used after a sync downgrade (#37371). */
@@ -3512,6 +3589,10 @@ export class InsufficientFundsError extends AxiosError {
     }
     this.topupUrl = topupUrl;
     this.welcomeOffer = welcomeOffer;
+    // Scripts and agents often print only error.message: carry the pay link there (#43321).
+    if (topupUrl && !this.message.includes(topupUrl)) {
+      this.message = `${this.message} Top up: ${topupUrl}`;
+    }
   }
 }
 

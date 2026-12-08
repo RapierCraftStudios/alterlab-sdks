@@ -46,11 +46,12 @@ from alterlab._failure_backoff import parse_failure_backoff_detail
 from alterlab.actions import ScrapeAction, parse_action_results, serialize_actions
 from alterlab.cli_auth import load_key
 from alterlab._namespaces import ParityMixin, SyncNamespace, UnexpectedResponseHook
+from alterlab._scrape_support import actions_render_enabled, public_signature
 from alterlab._sync import install_sync_methods
 from alterlab.research import ResearchMixin
 from alterlab.resources.sessions import AsyncSessions, SyncSessions
 
-_SDK_VERSION = "2.4.6"
+_SDK_VERSION = "2.4.12"
 
 logger = logging.getLogger("alterlab")
 
@@ -208,6 +209,10 @@ class BillingDetails(Dict[str, Any]):
         estimated_credits: Pre-flight likely cost (see ``estimate_cost``) to compare with
             ``total_credits``.
         tier_used: Scraping tier that produced the final result (e.g. "1", "4").
+        escalation_reason: Class of the reason the request ended above its first tier
+            (``antibot_challenge``, ``js_rendering_required``, ``network_or_proxy_fault``,
+            ``tier_policy``, ``unclassified_escalation``) or ``"none"``.
+        cost_microcents: Cost charged for this response in microcents.
         escalations: List of :class:`TierEscalationDetail` for each tier attempted.
             Internal — only present when ``x-internal`` fields are not filtered.
         savings: Credits saved vs. always using the highest tier. Internal.
@@ -282,6 +287,9 @@ class AdvancedOptions:
         sticky_session: Optional[str] = None,
         sticky_session_ttl: Optional[int] = None,
         skip_tls_verification: Optional[bool] = None,
+        screenshot_options: Optional[Dict[str, Any]] = None,
+        screenshot_delivery: Optional[Dict[str, Any]] = None,
+        screenshot_media: Optional[Literal["gif", "mp4"]] = None,
     ):
         """Initialize advanced options.
 
@@ -323,6 +331,20 @@ class AdvancedOptions:
                 invalid (expired, self-signed, wrong hostname, incomplete chain) the page is
                 still fetched without verification. ``True`` skips verification from the
                 start. ``False`` always requires a valid certificate; such sites then fail.
+            screenshot_options: Capture options for ``screenshot``/``generate_pdf``:
+                ``device`` (desktop/laptop/tablet/mobile), ``viewport`` ({width, height}),
+                ``device_scale_factor``, ``full_page``, ``selector`` or ``clip``
+                ({x, y, width, height}), ``format`` (png/jpeg/webp) and ``quality``,
+                ``dark_mode``, ``reduced_motion``, ``omit_background``, ``block``
+                (ads/trackers/chat_widgets) and ``pdf`` ({format, landscape, margin,
+                print_background}). Pricing is unchanged.
+            screenshot_delivery: Also write the screenshot to your S3-compatible bucket:
+                ``{"type": "s3", "credentials_ref": <integration id>, "bucket", "prefix",
+                "key_template"}`` (requires ``screenshot=True``). The outcome is returned
+                as ``screenshot_delivery`` on the result, next to ``capture_metadata``.
+            screenshot_media: ``"gif"`` or ``"mp4"``: scrolling capture of the page,
+                returned as ``media_url``. Rejected by the API unless the operator has
+                enabled it.
             block_images: Skip image downloads during browser rendering to reduce proxy bandwidth.
                 When ``True``, the browser aborts image requests — ``<img>`` src URLs remain in
                 the DOM so HTML and text extraction are unaffected, but image bytes are not
@@ -429,6 +451,9 @@ class AdvancedOptions:
         self.include_iframes = include_iframes
         self.flatten_shadow_dom = flatten_shadow_dom
         self.block_images = block_images
+        self.screenshot_options = screenshot_options
+        self.screenshot_delivery = screenshot_delivery
+        self.screenshot_media = screenshot_media
         self.session_headers = session_headers
         self.sticky_session = sticky_session
         self.sticky_session_ttl = sticky_session_ttl
@@ -518,6 +543,12 @@ class AdvancedOptions:
             result["scroll_count"] = self.scroll_count
         if self.block_images is not None:
             result["block_images"] = self.block_images
+        if self.screenshot_options:
+            result["screenshot_options"] = self.screenshot_options
+        if self.screenshot_delivery:
+            result["screenshot_delivery"] = self.screenshot_delivery
+        if self.screenshot_media:
+            result["screenshot_media"] = self.screenshot_media
         if self.skip_tls_verification is not None:
             result["skip_tls_verification"] = self.skip_tls_verification
         if self.section_filter is not None:
@@ -930,6 +961,9 @@ class InsufficientFundsError(AlterLabAPIError):
                 layer.get("welcome_offer"), dict
             ):
                 self.welcome_offer = layer["welcome_offer"]
+        # Scripts and agents often print only str(exc): carry the pay link there (#43321).
+        if self.topup_url and self.topup_url not in str(self):
+            self.args = (f"{self} Top up: {self.topup_url}",)
 
 
 class RateLimitError(AlterLabAPIError):
@@ -1889,9 +1923,9 @@ class AlterLab(ResearchMixin, ParityMixin):
                 "provide inline cookies, not both."
             )
         if actions is not None:
-            if not advanced or not advanced.render_js:
+            if not actions_render_enabled(mode, advanced):
                 raise AlterLabValidationError(
-                    "actions requires advanced.render_js=True or render_js='auto' "
+                    "actions requires mode='js' or advanced.render_js=True or render_js='auto' "
                     "(browser rendering must be enabled to execute browser actions)"
                 )
             if len(actions) > 20:
@@ -1974,6 +2008,9 @@ class AlterLab(ResearchMixin, ParityMixin):
             payload["advanced"]["cookies"] = cookies
         if actions:
             payload["advanced"]["actions"] = serialized_actions
+            # mode="js" implies browser rendering for actions.
+            if not payload["advanced"].get("render_js"):
+                payload["advanced"]["render_js"] = True
         if actions_on_error is not None:
             payload["advanced"]["actions_on_error"] = actions_on_error
 
@@ -2146,6 +2183,7 @@ class AlterLab(ResearchMixin, ParityMixin):
             )
 
     scrape.__doc__ = _scrape_direct.__doc__
+    scrape.__signature__ = public_signature(_scrape_direct)  # type: ignore[attr-defined]
 
     async def scrape_many(
         self,
@@ -2410,6 +2448,10 @@ class AlterLab(ResearchMixin, ParityMixin):
               (``likely_credits`` equals ``estimated_credits``, ``max_credits`` equals
               ``max_possible_credits``)
             - drivers: List of ``{"name", "detail"}`` factors that shaped the range
+            - history_basis: ``"account_history"`` when the tier is this account's recent
+              outcome for the host, else ``"url_heuristic"``
+            - history_samples, history_tier_share: Sample count and modal-tier share behind
+              an ``account_history`` estimate
             - reasoning: Explanation of estimate
 
         Raises:
