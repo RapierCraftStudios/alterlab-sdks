@@ -307,8 +307,7 @@ response is a 202 with `next_action` (poll the search id).
 
 `scrape_results`, `domain` and `time_range` are still served by the `/v1/search` alias, so
 requests that use them are sent there. The response is the JSON of the endpoint used: `organic_results` from
-`/v1/serp`, `results` from the alias. See the
-[migration guide](https://alterlab.io/docs/migrations/search-to-serp).
+`/v1/serp`, `results` from the alias. See the migration guide at https://alterlab.io/docs/migrations/search-to-serp for details.
 
 ### `geocode(query, near=None, city=None, country=None, max_results=5)`
 
