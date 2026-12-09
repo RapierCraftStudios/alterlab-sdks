@@ -18,7 +18,7 @@ Set your AlterLab API key:
 export ALTERLAB_API_KEY="your-api-key"
 ```
 
-Get your API key at [alterlab.io/dashboard](https://alterlab.io/dashboard).
+Get your API key at `alterlab.io/dashboard`.
 
 ## Scrape Tool
 
@@ -137,7 +137,7 @@ print(get("https://example.com", timeout=20).text)
 
 - Package: [crewai-alterlab on PyPI](https://pypi.org/project/crewai-alterlab/)
 - Source: [RapierCraftStudios/alterlab-sdks/integrations/crewai](https://github.com/RapierCraftStudios/alterlab-sdks/tree/main/integrations/crewai)
-- Documentation: [https://alterlab.io/docs/integrations/crewai](https://alterlab.io/docs/integrations/crewai)
+- Documentation: `alterlab.io/docs/integrations/crewai`
 - Issues: [https://github.com/RapierCraftStudios/alterlab-sdks/issues](https://github.com/RapierCraftStudios/alterlab-sdks/issues)
-- Get an API key: [alterlab.io/signup](https://alterlab.io/signup) (up to 5,000 free requests)
-- Security: see the [disclosure policy](https://alterlab.io/security/disclosure) or email [support@alterlab.io](mailto:support@alterlab.io)
+- Get an API key: `alterlab.io/signup` (up to 5,000 free requests)
+- Security: see the disclosure policy (`alterlab.io/security/disclosure`) or email [support@alterlab.io](mailto:support@alterlab.io)

@@ -29,7 +29,7 @@ Example Domain
 This domain is for use in documentation examples without needing permission. Avoid use in operations.
 ```
 
-See [pricing](https://alterlab.io/pricing) and the [benchmark](https://alterlab.io/benchmark).
+See pricing (`alterlab.io/pricing`) and the benchmark (`alterlab.io/benchmark`).
 
 ## Methods
 
@@ -266,7 +266,7 @@ response is a 202 with `next_action` (poll the search id).
 
 `scrape_results`, `domain`, `time_range` and the default search are served by `/v1/search`, so
 requests that use them are sent there. The response is the JSON of the endpoint used: `organic_results` from
-`/v1/serp`, `results` from the alias. See the migration guide at https://alterlab.io/docs/migrations/search-to-serp for details.
+`/v1/serp`, `results` from the alias. See the migration guide at `alterlab.io/docs/migrations/search-to-serp` for details.
 
 ### `geocode(request)`
 
@@ -301,7 +301,7 @@ console.log(done.status, done.cost, done.result);
 
 Also: `getResearch(id)`, `cancelResearch(id)`, `researchEvents(id, lastEventId?)` (progress
 events, resumable), and for `plan_first` jobs `getResearchPlan(id)`, `updateResearchPlan(id, plan)`
-and `approveResearch(id, plan?)`. See the [API reference](https://alterlab.io/docs/api/research).
+and `approveResearch(id, plan?)`. See the API reference (`alterlab.io/docs/api/research`).
 
 ### `batchSearch(request)` and `getBatchSearch(batchId)`
 
@@ -644,6 +644,6 @@ For pages that only sometimes need a browser, prefer `render_js: "auto"` from th
 
 ## Links
 
-- [Dashboard](https://alterlab.io/dashboard) — Get your API key
-- [API Documentation](https://alterlab.io/docs) — Full API reference
+- Dashboard (`alterlab.io/dashboard`) — Get your API key
+- API Documentation (`alterlab.io/docs`) — Full API reference
 - [PyPI package](https://pypi.org/project/alterlab/) — Python SDK

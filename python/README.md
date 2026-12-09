@@ -32,7 +32,7 @@ Example Domain
 This domain is for use in documentation examples without needing permission. Avoid use in operations.
 ```
 
-See [pricing](https://alterlab.io/pricing) and the [benchmark](https://alterlab.io/benchmark).
+See pricing (`alterlab.io/pricing`) and the benchmark (`alterlab.io/benchmark`).
 
 Prefer synchronous code? Use the sync wrapper:
 
@@ -307,7 +307,7 @@ response is a 202 with `next_action` (poll the search id).
 
 `scrape_results`, `domain` and `time_range` are still served by the `/v1/search` alias, so
 requests that use them are sent there. The response is the JSON of the endpoint used: `organic_results` from
-`/v1/serp`, `results` from the alias. See the migration guide at https://alterlab.io/docs/migrations/search-to-serp for details.
+`/v1/serp`, `results` from the alias. See the migration guide at `alterlab.io/docs/migrations/search-to-serp` for details.
 
 ### `geocode(query, near=None, city=None, country=None, max_results=5)`
 
@@ -342,7 +342,7 @@ print(job["status"], job["cost"], job["result"])
 Also: `get_research(id)`, `cancel_research(id)`, `research_events(id, last_event_id=None)`
 (progress events, resumable), and for `plan_first=True` jobs `get_research_plan(id)`,
 `update_research_plan(id, plan)` and `approve_research(id, plan=None)`. Every method has a sync
-twin on `AlterLabSync`. See the [API reference](https://alterlab.io/docs/api/research).
+twin on `AlterLabSync`. See the API reference (`alterlab.io/docs/api/research`).
 
 ### `batch_search(queries, **kwargs)` and `get_batch_search(batch_id)`
 
@@ -579,7 +579,7 @@ from alterlab import (
 try:
     result = await client.scrape("https://example.com")
 except AuthenticationError:
-    print("Check your API key at https://alterlab.io/dashboard/keys")
+    print("Check your API key at alterlab.io/dashboard/keys")
 except InsufficientFundsError as e:
     print(f"Add funds at: {e.billing_url}")
 except RateLimitError as e:
@@ -701,7 +701,7 @@ New accounts start with **$1.00** (1,000,000 microcents). No credit card require
 | 4 | Full browser rendering | $0.004 | 250 |
 | 5 | Extended browser sessions | $0.02 | 50 |
 
-Current prices: [alterlab.io/pricing](https://alterlab.io/pricing). Measured results: [alterlab.io/benchmark](https://alterlab.io/benchmark).
+Current prices: `alterlab.io/pricing`. Measured results: `alterlab.io/benchmark`.
 
 ### Checking Your Balance
 
@@ -713,10 +713,10 @@ print(f"${balance_usd:.4f} remaining")
 
 ### Adding Balance
 
-Add funds from the [Dashboard Billing page](https://alterlab.io/dashboard/billing).
+Add funds from the Dashboard Billing page (`alterlab.io/dashboard/billing`).
 
 ## Links
 
-- [Dashboard](https://alterlab.io/dashboard) — Get your API key
-- [API Documentation](https://alterlab.io/docs) — Full API reference
+- Dashboard (`alterlab.io/dashboard`) — Get your API key
+- API Documentation (`alterlab.io/docs`) — Full API reference
 - [npm package](https://www.npmjs.com/package/alterlab) — Node.js SDK

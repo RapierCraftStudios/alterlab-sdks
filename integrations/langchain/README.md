@@ -18,7 +18,7 @@ Set your AlterLab API key:
 export ALTERLAB_API_KEY="your-api-key"
 ```
 
-Get your API key at [alterlab.io/dashboard](https://alterlab.io/dashboard).
+Get your API key at `alterlab.io/dashboard`.
 
 ## Document Loader
 
@@ -150,7 +150,7 @@ def read_page(url: str) -> str:
 
 - Package: [langchain-alterlab on PyPI](https://pypi.org/project/langchain-alterlab/)
 - Source: [RapierCraftStudios/alterlab-sdks/integrations/langchain](https://github.com/RapierCraftStudios/alterlab-sdks/tree/main/integrations/langchain)
-- Documentation: [https://alterlab.io/docs/integrations/langchain](https://alterlab.io/docs/integrations/langchain)
+- Documentation: `alterlab.io/docs/integrations/langchain`
 - Issues: [https://github.com/RapierCraftStudios/alterlab-sdks/issues](https://github.com/RapierCraftStudios/alterlab-sdks/issues)
-- Get an API key: [alterlab.io/signup](https://alterlab.io/signup) (up to 5,000 free requests)
-- Security: see the [disclosure policy](https://alterlab.io/security/disclosure) or email [support@alterlab.io](mailto:support@alterlab.io)
+- Get an API key: `alterlab.io/signup` (up to 5,000 free requests)
+- Security: see the disclosure policy (`alterlab.io/security/disclosure`) or email [support@alterlab.io](mailto:support@alterlab.io)

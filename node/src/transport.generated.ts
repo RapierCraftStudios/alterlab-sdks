@@ -20,7 +20,7 @@ export interface AdvancedOptions {
   markdown: boolean;
   /** Generate PDF of rendered page (+$0.0004, requires render_js) */
   generate_pdf: boolean;
-  /** Extract text from images using OCR (+$0.001) */
+  /** Extract text from images using OCR (+$0.001). When omitted, image-only PDFs are OCR'd automatically and billed only if OCR produced text; set false to opt out. */
   ocr: boolean;
   /** Route request through premium proxy (+$0.0002). Omit this field to allow platform-driven reactive proxy routing; explicit false keeps direct routing. */
   use_proxy?: boolean;

@@ -91,8 +91,8 @@ reader) is a no-op.
 
 ## Links
 
-- [AlterLab Docs](https://alterlab.io/docs)
-- [LlamaIndex Integration Guide](https://alterlab.io/docs/integrations/llamaindex)
+- AlterLab Docs (`alterlab.io/docs`)
+- LlamaIndex Integration Guide (`alterlab.io/docs/integrations/llamaindex`)
 - [AlterLab Python SDK](https://pypi.org/project/alterlab/)
 
 ## Search Tool

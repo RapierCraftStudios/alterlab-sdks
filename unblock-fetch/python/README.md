@@ -41,7 +41,7 @@ Use `is_blocked(status_code, body)` on its own if you only want the detection.
 - With `ALTERLAB_API_KEY` set (or `api_key=`), the fallback is billed to your account, and only successful requests are charged.
 - With no key it uses a free keyless trial, capped per IP per day and by a global daily budget. Past a cap you get the original response back with `get_key_url` and `next_action`.
 
-Get a key at [alterlab.io/signup](https://alterlab.io/signup) (up to 5,000 free requests).
+Get a key at `alterlab.io/signup` (up to 5,000 free requests).
 
 ## Related
 

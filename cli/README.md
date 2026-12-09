@@ -59,8 +59,8 @@ Prefer Python directly? `pip install alterlab` installs the same `alterlab` comm
 - Package: [alterlab-cli on npm](https://www.npmjs.com/package/alterlab-cli)
 - Python CLI and SDK: [alterlab on PyPI](https://pypi.org/project/alterlab/)
 - Source: [RapierCraftStudios/alterlab-sdks/cli](https://github.com/RapierCraftStudios/alterlab-sdks/tree/main/cli)
-- Documentation: [alterlab.io/docs](https://alterlab.io/docs)
+- Documentation: `alterlab.io/docs`
 - Issues: [github.com/RapierCraftStudios/alterlab-sdks/issues](https://github.com/RapierCraftStudios/alterlab-sdks/issues)
-- Get an API key: [alterlab.io/signup](https://alterlab.io/signup) (up to 5,000 free requests)
+- Get an API key: `alterlab.io/signup` (up to 5,000 free requests)
 
 MIT licensed.

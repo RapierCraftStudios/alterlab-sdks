@@ -46,7 +46,7 @@ It returns the page text plus `via` (`direct` or `alterlab`), and `get_key_url` 
 - `ALTERLAB_API_KEY` set: the fallback is billed to your account, and only successful requests are charged.
 - No key: a free keyless trial, capped per IP per day and by a global daily budget. Past a cap the tool returns the original response with `get_key_url`.
 
-Get a key at [alterlab.io/signup](https://alterlab.io/signup) (up to 5,000 free requests). For the full tool set (search, extract, crawl, screenshots), use the [AlterLab MCP server](https://alterlab.io/docs/integrations/mcp).
+Get a key at `alterlab.io/signup` (up to 5,000 free requests). For the full tool set (search, extract, crawl, screenshots), use the AlterLab MCP server (`alterlab.io/docs/integrations/mcp`).
 
 ## Links
 
