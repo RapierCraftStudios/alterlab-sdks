@@ -27,3 +27,17 @@ def pytest_pyfunc_call(pyfuncitem):
     args = {a: pyfuncitem.funcargs[a] for a in pyfuncitem._fixtureinfo.argnames}
     asyncio.run(pyfuncitem.obj(**args))
     return True
+
+
+def pytest_collection_modifyitems(config, items):
+    """Failsafe tests first, cheapest first (ci/failsafe-order/misc.txt)."""
+    import importlib.util as _ilu
+
+    _root = Path(__file__).resolve().parents[3]
+    _helper = _root / "scripts" / "ci" / "failsafe_order.py"
+    if not _helper.is_file():  # service image without the repo root
+        return
+    _spec = _ilu.spec_from_file_location("failsafe_order", _helper)
+    _mod = _ilu.module_from_spec(_spec)
+    _spec.loader.exec_module(_mod)
+    _mod.apply(items, _root, "misc")

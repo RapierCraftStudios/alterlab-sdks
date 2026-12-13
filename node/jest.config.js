@@ -8,6 +8,8 @@
 module.exports = {
   testEnvironment: "node",
   roots: ["<rootDir>/tests"],
+  // Failsafe files (ci/failsafe-order/sdk-node.txt) run first, cheapest first.
+  testSequencer: "<rootDir>/failsafe-sequencer.js",
   transform: {
     "^.+\\.ts$": ["ts-jest", { tsconfig: "tsconfig.test.json" }],
   },
