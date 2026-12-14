@@ -698,6 +698,9 @@ class AlterLabError(Exception):
 
     code: str = "sdk_error"
     retryable: bool = False
+    error_type: Optional[str] = None
+    phase: Optional[str] = None
+    job_id: Optional[str] = None
     retry_after_seconds: Optional[float] = None
     next_action: Optional[Dict[str, Any]] = None
     charged: Optional[bool] = None
@@ -819,6 +822,53 @@ def _network_error(message: str) -> AlterLabError:
     from ._transport import ConnectionFailedError
 
     return ConnectionFailedError(message)
+
+
+def _describe_network_error(
+    exc: BaseException, method: str, path: str
+) -> AlterLabError:
+    """Network error with exception type, phase, request and guidance (#44272).
+
+    ``str()`` of many httpx exceptions (ReadTimeout, PoolTimeout,
+    RemoteProtocolError) is empty, so the message never relies on it alone.
+    The raised error carries ``error_type`` (the exception class name),
+    ``phase`` and ``retryable``.
+    """
+    name = type(exc).__name__
+    if isinstance(exc, httpx.PoolTimeout):
+        phase = "pool"
+        hint = "client connection pool exhausted: lower concurrency or raise limits"
+    elif isinstance(exc, (httpx.ConnectTimeout, httpx.ConnectError)):
+        phase = "connect"
+        hint = "could not reach api.alterlab.io"
+    elif isinstance(exc, httpx.ReadTimeout):
+        phase = "read"
+        hint = (
+            "the server did not answer within the wait; poll the job "
+            "if the submit already returned a job_id"
+        )
+    elif isinstance(exc, httpx.WriteTimeout):
+        phase = "write"
+        hint = "timed out sending the request; retry"
+    elif isinstance(exc, httpx.TimeoutException):
+        phase = "timeout"
+        hint = "request timed out; retry"
+    else:
+        phase = "transport"
+        hint = "connection dropped by the server or network; retry"
+    detail = str(exc) or "no detail from transport"
+    job = re.search(r"/jobs/([^/?#]+)", path)
+    job_id = job.group(1) if job else None
+    job_note = f" (job_id={job_id})" if job_id else ""
+    err = _network_error(
+        f"Network error ({name}, {phase} phase) on {method} {path}{job_note}: "
+        f"{detail} [{hint}]"
+    )
+    err.job_id = job_id
+    err.error_type = name
+    err.phase = phase
+    err.retryable = True
+    return err
 
 
 class AlterLabTimeoutError(AlterLabError):
@@ -1458,8 +1508,12 @@ class AlterLab(ResearchMixin, ParityMixin):
 
                 return response
 
-            except (httpx.TimeoutException, httpx.NetworkError) as e:
-                last_error = _network_error(f"Network error: {str(e)}")
+            except (
+                httpx.TimeoutException,
+                httpx.NetworkError,
+                httpx.ProtocolError,
+            ) as e:
+                last_error = _describe_network_error(e, method, path)
                 remaining_attempts = self.max_retries - attempt - 1
 
                 sleep_time = _compute_retry_sleep(attempt, self.retry_delay, None)
