@@ -51,7 +51,7 @@ from alterlab._sync import install_sync_methods
 from alterlab.research import ResearchMixin
 from alterlab.resources.sessions import AsyncSessions, SyncSessions
 
-_SDK_VERSION = "2.4.12"
+_SDK_VERSION = "2.4.13"
 
 logger = logging.getLogger("alterlab")
 
@@ -228,6 +228,14 @@ class BillingDetails(Dict[str, Any]):
         billed_extra_mib: Started MiB above the included bytes that were surcharged.
         byte_surcharge_credits: Byte surcharge debited at settlement (same unit as
             ``total_credits``).
+        bandwidth: Bandwidth units billed, present only for accounts billed bandwidth
+            units. Keys: ``proxy_bytes`` (measured proxy wire bytes), ``unit_bytes`` (bytes
+            one unit covers, 0 when none apply), ``units`` (total units, base included),
+            ``extra_units``, ``extra_credits``, ``extra_credits_usd`` and ``pool``
+            (``residential``, ``mobile``, ``datacenter`` or ``None``).
+        requests: Counted requests, present only for request-plan accounts. Keys:
+            ``counted``, ``extra``, ``reason``, ``proxy_bytes``, ``byte_allowance_bytes``,
+            ``budget_state`` and ``overage``.
     """
 
 

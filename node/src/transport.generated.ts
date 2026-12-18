@@ -503,8 +503,10 @@ export interface CrawlPageResult {
 export interface CrawlStatusResponse {
   crawl_id: string;
   status: string;
-  /** List crawls only: why pagination stopped. no_new_items also covers a repeated identical page. */
-  stopped_reason?: "no_new_items" | "max_pages" | "budget" | "error" | null;
+  /** Why the crawl ended early. List crawls: why pagination stopped (no_new_items also covers a repeated identical page). plan_budget (any crawl): the account's usage limit for the period was reached, so the crawl stopped starting new pages; finished pages are kept and pages not started were never charged. A list crawl can be resumed; for any other crawl, start a new crawl for the pages not started (see pages_not_started). */
+  stopped_reason?: "no_new_items" | "max_pages" | "budget" | "error" | "plan_budget" | null;
+  /** With stopped_reason=plan_budget on a non-list crawl: how many pages were found but never started. They were not charged; start a new crawl to fetch them. */
+  pages_not_started?: number | null;
   /** List crawls only: deduplicated items collected so far */
   items?: CrawlListedItem[] | null;
   /** List crawls only: page a resume would fetch next */
@@ -524,8 +526,12 @@ export interface CrawlStatusResponse {
   active_depths?: number[];
   /** Total unique URLs discovered across all depths */
   total_discovered: number;
-  /** Effective inter-request delay in seconds. Computed as max(user_delay, min(robots_crawl_delay, 10)). */
+  /** Effective inter-request delay in seconds applied per target domain. Computed as max(user_delay, min(robots_crawl_delay, 10)) when respect_robots is on, else user_delay. */
   effective_crawl_delay: number;
+  /** Current concurrency limit after 429/503 back-off. Equal to max_concurrency when the target has not throttled the crawl. */
+  throttled_concurrency?: number | null;
+  /** True when robots.txt could not be fetched (server or network error). Per RFC 9309 the crawl treats the site as disallowed and retries shortly. */
+  robots_unreachable: boolean;
   /** Aggregate billing summary with tier breakdown and refund details */
   billing?: CrawlBilling | null;
   /** Crawl-level change summary (only present when change_tracking is enabled and the crawl is completed/partial) */

@@ -546,6 +546,7 @@ _CrawlStatusResponseRequired = TypedDict(
         "max_depth": int,
         "total_discovered": int,
         "effective_crawl_delay": float,
+        "robots_unreachable": bool,
         "cost_usd": str,
     },
 )
@@ -554,10 +555,12 @@ _CrawlStatusResponseRequired = TypedDict(
 class CrawlStatusResponse(_CrawlStatusResponseRequired, total=False):
     """CrawlStatusResponse."""
 
-    stopped_reason: Union[Literal["no_new_items", "max_pages", "budget", "error"], None]
+    stopped_reason: Union[Literal["no_new_items", "max_pages", "budget", "error", "plan_budget"], None]
+    pages_not_started: Union[int, None]
     items: Union[List["CrawlListedItem"], None]
     next_page: Union[int, None]
     active_depths: List[int]
+    throttled_concurrency: Union[int, None]
     billing: Union["CrawlBilling", None]
     change_summary: Union["ChangeSummary", None]
     budget_status: Union["CrawlBudgetStatus", None]

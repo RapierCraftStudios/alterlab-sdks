@@ -238,7 +238,7 @@ export interface GrowthRunCreateRequest {
 }
 
 /** SDK version — keep in sync with package.json */
-const SDK_VERSION = "2.5.7";
+const SDK_VERSION = "2.5.8";
 
 /** Status codes that should trigger a retry */
 const RETRIABLE_STATUS_CODES = new Set([429, 500, 502, 503, 504]);
@@ -369,6 +369,42 @@ export interface TierEscalationDetail {
   error?: string | null;
 }
 
+/** Bandwidth-unit disclosure of one request; present only for accounts billed bandwidth units. */
+export interface BandwidthBilling {
+  /** Measured proxy wire bytes this request used. */
+  proxy_bytes: number;
+  /** Bytes one unit covers for this tier and pool (0 when no units apply). */
+  unit_bytes: number;
+  /** Total units billed, the base unit included (at least 1). */
+  units: number;
+  /** Units billed beyond the base price (`units - 1`). */
+  extra_units: number;
+  /** Credits charged for the extra units (same unit as `total_credits`). */
+  extra_credits: number;
+  /** Extra credits as an exact USD decimal string. */
+  extra_credits_usd?: string;
+  /** Proxy pool: residential, mobile or datacenter; null for direct egress and BYOP. */
+  pool?: string | null;
+}
+
+/** Counted-request disclosure of one plan-funded request; present only on request plans. */
+export interface RequestsBilling {
+  /** Requests this call counted against the plan. */
+  counted: number;
+  /** Counts beyond the one a plain success costs. */
+  extra: number;
+  /** Why the request counted more than 1; null for a plain success. */
+  reason?: "challenge_cleared" | "large_response" | null;
+  /** Measured proxy bytes this request used. */
+  proxy_bytes: number;
+  /** Bytes one counted request includes (3 MiB). */
+  byte_allowance_bytes: number;
+  /** Fair-use proxy budget state of the plan after this request. */
+  budget_state?: "ok" | "warn" | "paced" | null;
+  /** True when billed like pay-as-you-go because the plan quota was exhausted. */
+  overage?: boolean | null;
+}
+
 /**
  * Detailed billing breakdown returned in every scrape response.
  *
@@ -417,6 +453,10 @@ export interface BillingDetails {
   billed_extra_mib?: number | null;
   /** Byte surcharge debited at settlement (same unit as `total_credits`). */
   byte_surcharge_credits?: number | null;
+  /** Bandwidth units billed for this request (accounts billed bandwidth units only). */
+  bandwidth?: BandwidthBilling;
+  /** Counted requests for this call (request-plan accounts only). */
+  requests?: RequestsBilling;
 }
 
 /**
