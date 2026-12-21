@@ -416,6 +416,8 @@ export interface CrawlBilling {
   credits_used: number;
   /** Credits refunded (cancellation or completion overpayment) Unit: 1 credit = 1 microcent = $0.000001 (1,000,000 credits = $1.00); see the sibling cost_usd for the USD value. */
   credits_refunded: number;
+  /** Plan requests the crawl used. Present only when a request plan funded it. */
+  requests_counted?: number | null;
   /** Human-readable estimated cost, e.g. "$0.06" */
   estimated_cost_usd: string;
   /** Human-readable actual cost so far, e.g. "$0.04" */
@@ -517,6 +519,8 @@ export interface CrawlStatusResponse {
   in_progress: number;
   /** Unit: 1 credit = 1 microcent = $0.000001 (1,000,000 credits = $1.00); see the sibling cost_usd for the USD value. */
   credits_debited: number;
+  /** Plan requests the crawl used. Present only when a request plan funded it. */
+  requests_counted?: number | null;
   created_at: string;
   /** Current crawl depth being processed */
   current_depth: number;

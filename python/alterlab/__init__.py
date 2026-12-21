@@ -87,7 +87,7 @@ from alterlab.types import (
     SessionValidation,
 )
 
-__version__ = "2.4.13"
+__version__ = "2.4.18"
 # Resolve types.JobStatusResponse's forward ref to transport.QueueInfo (types.py
 # cannot import _transport: cycle). Queue types are reached as alterlab.transport.QueueInfo,
 # alterlab.transport.BatchQueueSummary and alterlab.types.JobStatusResponse (#41372).

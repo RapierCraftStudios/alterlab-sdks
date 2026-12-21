@@ -238,7 +238,7 @@ export interface GrowthRunCreateRequest {
 }
 
 /** SDK version — keep in sync with package.json */
-const SDK_VERSION = "2.5.8";
+const SDK_VERSION = "2.5.13";
 
 /** Status codes that should trigger a retry */
 const RETRIABLE_STATUS_CODES = new Set([429, 500, 502, 503, 504]);

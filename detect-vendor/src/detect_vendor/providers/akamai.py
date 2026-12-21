@@ -75,7 +75,9 @@ class AkamaiProvider(BaseProvider):
     def __init__(self):
         super().__init__(name="akamai", priority=80)
 
-    def _is_waf_block(self, html: str, headers: Dict[str, str]) -> bool:
+    def _is_waf_block(
+        self, html: str, headers: Dict[str, str], status_code: int = 0
+    ) -> bool:
         """Check if the page is an Akamai WAF block (not Bot Manager).
 
         WAF blocks are static 403 pages served from Akamai edge storage.
@@ -91,9 +93,13 @@ class AkamaiProvider(BaseProvider):
         if _WAF_REF_ERROR_RE.search(html_lower):
             return True
 
-        # AkamaiNetStorage server header — CDN-edge served block page
+        # AkamaiNetStorage is Akamai file storage and serves ordinary pages
+        # (#44688): the header only counts together with block evidence, a 403
+        # or a multilingual block phrase in the body.
         server = headers.get("server", "") or headers.get("Server", "")
-        if "akamainetstorage" in server.lower():
+        if "akamainetstorage" in server.lower() and (
+            status_code == 403 or self._has_multilingual_block_phrase(html_lower)
+        ):
             return True
 
         return False
@@ -146,7 +152,7 @@ class AkamaiProvider(BaseProvider):
         """Detect Akamai challenges, distinguishing WAF from Bot Manager."""
         # Check for WAF block first — WAF pages contain "akamai" substrings
         # that would false-match as Bot Manager signals without this guard.
-        if self._is_waf_block(html, headers):
+        if self._is_waf_block(html, headers, status_code):
             return self._make_result(
                 ChallengeType.AKAMAI_WAF,
                 confidence=0.95,

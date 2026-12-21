@@ -439,6 +439,7 @@ _CrawlBillingRequired = TypedDict(
 class CrawlBilling(_CrawlBillingRequired, total=False):
     """CrawlBilling."""
 
+    requests_counted: Union[int, None]
     tier_breakdown: Dict[str, Any]
     smart_render_stats: Union[Dict[str, Any], None]
 
@@ -559,6 +560,7 @@ class CrawlStatusResponse(_CrawlStatusResponseRequired, total=False):
     pages_not_started: Union[int, None]
     items: Union[List["CrawlListedItem"], None]
     next_page: Union[int, None]
+    requests_counted: Union[int, None]
     active_depths: List[int]
     throttled_concurrency: Union[int, None]
     billing: Union["CrawlBilling", None]
