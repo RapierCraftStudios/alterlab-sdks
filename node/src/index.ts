@@ -1735,6 +1735,8 @@ export interface CrawlCancelResponse {
   cancelled_jobs: number;
   credits_refunded: number;
   credits_used: number;
+  /** Plan requests the crawl used. Present only when a request plan funded it. */
+  requests_counted?: number;
   /**
    * `true` when the refund could not be applied immediately due to a concurrent
    * cancel request. Retry the cancel to receive the outstanding credits.
