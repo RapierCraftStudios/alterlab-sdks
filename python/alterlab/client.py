@@ -51,7 +51,7 @@ from alterlab._sync import install_sync_methods
 from alterlab.research import ResearchMixin
 from alterlab.resources.sessions import AsyncSessions, SyncSessions
 
-_SDK_VERSION = "2.4.18"
+_SDK_VERSION = "2.4.20"
 
 logger = logging.getLogger("alterlab")
 

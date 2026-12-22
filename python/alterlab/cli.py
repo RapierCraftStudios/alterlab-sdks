@@ -10,6 +10,7 @@ from . import (
     cli_auth,
     cli_data,
     cli_hands,
+    cli_init,
     cli_local,
     cli_routing,
     cli_runs,
@@ -78,6 +79,19 @@ def _add_commands(sub) -> None:
     login.add_argument("--email", default=os.environ.get("ALTERLAB_EMAIL"))
     login.add_argument("--agent-name", default="alterlab-cli")
     login.add_argument("--base-url", default=cli_auth.DEFAULT_BASE_URL)
+
+    init = sub.add_parser(
+        "init", help="Set up your coding agent: one approval, MCP config and skill"
+    )
+    init.add_argument("--agent", choices=sorted(cli_init.AGENTS), help="Skip detection")
+    init.add_argument(
+        "--trial", action="store_true", help="Use a trial key, no sign-in"
+    )
+    init.add_argument("--yes", "-y", action="store_true", help="Write without asking")
+    init.add_argument(
+        "--undo", action="store_true", help="Revert the files init changed"
+    )
+    init.add_argument("--base-url", default=cli_auth.DEFAULT_BASE_URL)
 
     for name, helptext in (
         ("scrape", "Scrape a URL"),
@@ -194,6 +208,8 @@ def _run(args) -> int:
             print("alterlab: login needs --email (or $ALTERLAB_EMAIL)", file=sys.stderr)
             return 2
         return cli_auth.login(args.email, args.agent_name, args.base_url)
+    if cmd == "init":
+        return cli_init.run_init(args)
     if cmd in LOCAL_COMMANDS:
         cli_data.emit(LOCAL_COMMANDS[cmd](args.target))
         return 0

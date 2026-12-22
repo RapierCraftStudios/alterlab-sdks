@@ -123,25 +123,29 @@ def _send_with_retry(http: httpx.Client, method: str, path: str, sleep, **kwargs
 
 
 def login(
-    email: str,
+    email: Optional[str],
     agent_name: str = "alterlab-cli",
     base_url: str = DEFAULT_BASE_URL,
     client: Optional[httpx.Client] = None,
     sleep=time.sleep,
+    surface: Optional[str] = None,
 ) -> int:
-    """Run the device flow. The key is stored on arrival and never printed."""
+    """Run the device flow. The key is stored on arrival and never printed.
+
+    ``email`` may be None: the human then signs in or up in the browser and the request
+    binds to the approving account. ``surface`` tags the signup (``alterlab init``: "cli").
+    """
     own = client is None
     http = client or httpx.Client(
         base_url=base_url, timeout=30, headers={"User-Agent": "alterlab-cli"}
     )
+    body: Dict[str, Any] = {"agent_name": agent_name}
+    if email:
+        body["email"] = email
+    if surface:
+        body["surface"] = surface
     try:
-        resp = _send_with_retry(
-            http,
-            "POST",
-            "/api/v1/agent/signup",
-            sleep,
-            json={"email": email, "agent_name": agent_name},
-        )
+        resp = _send_with_retry(http, "POST", "/api/v1/agent/signup", sleep, json=body)
         if resp.status_code >= 400:
             print(f"alterlab: signup failed ({resp.status_code})", file=sys.stderr)
             return 1
