@@ -1,14 +1,23 @@
 # alterlab-playwright-fallback
 
-Wrap `page.goto(...)` so a challenge or block page is fetched through [AlterLab](https://alterlab.io) instead. Pages that load normally are returned as they are.
+Wrap `page.goto(...)` so a challenge or block page is fetched through AlterLab instead. Pages that load normally are returned as they are.
 
 Keywords: playwright, anti-bot, cloudflare, captcha, stealth.
+
+**[Get a free API key](https://alterlab.io/signup?utm_source=npm&utm_medium=readme&utm_campaign=alterlab-playwright-fallback)**: up to 5,000 free requests, no card required.
 
 ## Install
 
 ```bash
 npm install alterlab-playwright-fallback    # Node
 pip install alterlab-playwright-fallback    # Python
+```
+
+Not on npm yet? Build from source, then `npm install` the tarball in your project:
+
+```bash
+git clone https://github.com/RapierCraftStudios/alterlab-sdks.git
+cd alterlab-sdks/playwright-fallback/node && npm install && npm run build && npm pack
 ```
 
 ## Usage

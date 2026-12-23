@@ -6,7 +6,7 @@ from alterlab import AlterLab, AdvancedOptions, CostControls
 
 
 async def main():
-    async with AlterLab(api_key="sk_test_...") as client:
+    async with AlterLab() as client:
         # 1. Estimate cost before scraping
         estimate = await client.estimate_cost(
             "https://example.com",

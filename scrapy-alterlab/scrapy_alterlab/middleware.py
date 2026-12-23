@@ -14,8 +14,21 @@ from twisted.internet.threads import deferToThread
 from unblock_fetch import get as fetch_with_fallback
 from unblock_fetch import is_blocked
 
+from scrapy_alterlab import __version__
+
 META_SKIP = "dont_alterlab"
 META_VIA = "alterlab_via"
+
+
+def _tag_request(request: httpx.Request) -> None:
+    """Name this adapter on AlterLab calls made by unblock-fetch.
+
+    The keyless-trial mint keeps unblock-fetch's own name: the API applies its trial caps by it.
+    """
+    if "X-AlterLab-Source" in request.headers and not request.url.path.endswith(
+        "/agent/trial"
+    ):
+        request.headers["X-AlterLab-Source"] = f"scrapy/{__version__}"
 
 
 class _ReplayTransport(httpx.BaseTransport):
@@ -76,7 +89,8 @@ class AlterLabFallbackMiddleware:
 
     def _fallback(self, request: Any, response: Response) -> Response:
         client = httpx.Client(
-            transport=_ReplayTransport(response.status, response.body)
+            transport=_ReplayTransport(response.status, response.body),
+            event_hooks={"request": [_tag_request]},
         )
         try:
             result = fetch_with_fallback(

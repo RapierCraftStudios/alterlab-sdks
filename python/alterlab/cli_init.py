@@ -1,10 +1,10 @@
 """``alterlab init``: set up a coding agent in one command and one browser approval (#45297).
 
-Detects installed agents, gets a key (email-less device approval, or a keyless trial key),
+Detects installed agents, gets a key (email-less device approval, or the free trial),
 writes the MCP entry and the skill for each agent after showing the change, runs one
 scrape, and records what it touched so ``alterlab init --undo`` restores every file.
-The API key is stored by ``cli_auth`` (keychain or 0600 file) and never written into an
-agent's config: the MCP entry just runs ``alterlab mcp``, which reads the stored key.
+The key is stored by ``cli_auth`` or ``cli_trial`` (keychain or 0600 file) and never written
+into an agent's config: the MCP entry just runs ``alterlab mcp``, which reads it.
 """
 
 import difflib
@@ -15,9 +15,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-import httpx
-
-from . import cli_auth, mcp_stdio
+from . import cli_auth, cli_trial, mcp_stdio
 
 SERVER_NAME = "alterlab"
 SMOKE_URL = "https://example.com"
@@ -174,41 +172,12 @@ def undo() -> int:
     return 0
 
 
-def trial_key(base_url: str, client: Optional[httpx.Client] = None) -> Optional[str]:
-    """Keyless trial key (POST /agent/trial); stored like a login key."""
-    own = client is None
-    http = client or httpx.Client(
-        base_url=base_url, timeout=30, headers={"User-Agent": "alterlab-cli"}
-    )
-    try:
-        resp = http.post("/api/v1/agent/trial")
-        if resp.status_code >= 400:
-            return None
-        data = resp.json()
-        key = data.get("key")
-        if not key:
-            return None
-        where = cli_auth.store_key(key)
-        print(
-            f"Trial key saved to {where} (capped, expires {data.get('expires_at', 'soon')}).",
-            file=sys.stderr,
-        )
-        claim = data.get("claim_url")
-        if claim:
-            print(f"Keep it permanently: open {claim}", file=sys.stderr)
-        return key
-    except (httpx.HTTPError, ValueError):
-        return None
-    finally:
-        if own:
-            http.close()
-
-
 def smoke_scrape(key: str, base_url: str) -> bool:
     from .client import AlterLabSync
 
     try:
-        with AlterLabSync(api_key=key, base_url=base_url) as client:
+        source = cli_auth.cli_headers()["X-AlterLab-Source"]
+        with AlterLabSync(api_key=key, base_url=base_url, source=source) as client:
             client.scrape(SMOKE_URL, formats=["markdown"])
         return True
     except Exception as exc:  # any failure means the setup is not proven
@@ -255,7 +224,12 @@ def run_init(args, sleep=None) -> int:
 
 
 def _get_key(args, agent: str, sleep) -> Optional[str]:
-    """Browser approval first; a trial key when approval is skipped, denied or times out."""
+    """Browser approval first; the free trial when approval is skipped or fails."""
+    record = cli_trial.stored()
+    if record and not cli_trial.active(record):
+        key = cli_trial.collect(record)  # claimed since the last command
+        if key:
+            return key
     if not args.trial:
         kwargs = {"sleep": sleep} if sleep else {}
         rc = cli_auth.login(
@@ -263,8 +237,12 @@ def _get_key(args, agent: str, sleep) -> Optional[str]:
         )
         if rc == 0:
             return cli_auth.load_key()
-        print("Approval did not complete; using a trial key.", file=sys.stderr)
-    key = trial_key(args.base_url)
-    if not key:
-        print("alterlab: could not get a key", file=sys.stderr)
-    return key
+        print("Approval did not complete; using the free trial.", file=sys.stderr)
+    # The machine's one trial: an existing one is reused, never a second one.
+    try:
+        record = cli_trial.obtain(base_url=args.base_url, requested=args.trial)
+    except cli_trial.TrialUnavailable as exc:
+        print(f"alterlab: {exc}", file=sys.stderr)
+        return None
+    print(cli_trial.notice(record), file=sys.stderr)
+    return record["key"]

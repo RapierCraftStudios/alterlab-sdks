@@ -1,6 +1,8 @@
 # unblock-fetch
 
-Fetch directly; use [AlterLab](https://alterlab.io) only when the site refuses the request. Requests that already work never leave your machine.
+Fetch directly; use AlterLab only when the site refuses the request. Requests that already work never leave your machine.
+
+**[Get a free API key](https://alterlab.io/signup?utm_source=github&utm_medium=readme&utm_campaign=unblock-fetch)**: up to 5,000 free requests, no card required.
 
 | Package | Install | Registry |
 |---|---|---|

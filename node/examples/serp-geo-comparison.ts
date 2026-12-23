@@ -8,7 +8,7 @@
  * - Desktop vs. mobile comparisons per region
  */
 
-const API_KEY = "sk_test_...";
+const API_KEY = process.env.ALTERLAB_API_KEY ?? "YOUR_API_KEY";
 const BASE_URL = "https://api.alterlab.io/v1/serp";
 
 // Minimal types for standalone use

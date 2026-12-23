@@ -1,11 +1,17 @@
 """`alterlab init`: detect, approve (email-less) or trial, write, undo, smoke scrape (#45297)."""
 
 import json
+from datetime import datetime, timedelta, timezone
 
 import httpx
 import pytest
 
-from alterlab import cli, cli_auth, cli_init, mcp_stdio
+from alterlab import cli, cli_auth, cli_data, cli_init, cli_trial, mcp_stdio
+
+
+def _trial(**extra):
+    expires = datetime.now(timezone.utc) + timedelta(hours=24)
+    return {"key": "sk_trial_K", "expires_at": expires.isoformat(), **extra}
 
 
 @pytest.fixture
@@ -15,7 +21,8 @@ def home(tmp_path, monkeypatch):
     (h / ".cursor").mkdir()
     monkeypatch.setenv("HOME", str(h))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "cfg"))
-    monkeypatch.delenv("ALTERLAB_API_KEY", raising=False)
+    for name in ("ALTERLAB_API_KEY", "ALTERLAB_NO_TRIAL", "CI"):
+        monkeypatch.delenv(name, raising=False)
     monkeypatch.delenv("ALTERLAB_SKILLS_DIR", raising=False)
     monkeypatch.setattr(cli_auth, "_keyring", lambda: None)
     monkeypatch.setattr("shutil.which", lambda b: None)
@@ -30,7 +37,6 @@ def _mock_http(monkeypatch, handler):
         return real(*a, **kw)
 
     monkeypatch.setattr(cli_auth.httpx, "Client", factory)
-    monkeypatch.setattr(cli_init.httpx, "Client", factory)
 
 
 def _approving_handler(seen):
@@ -146,9 +152,7 @@ def test_codex_toml_entry_is_appended_once(home, monkeypatch):
 def test_denied_approval_falls_back_to_trial_key(home, monkeypatch, capsys):
     def handler(request):
         if request.url.path == "/api/v1/agent/trial":
-            return httpx.Response(
-                201, json={"key": "sk_trial_K", "claim_url": "https://x/claim"}
-            )
+            return httpx.Response(201, json=_trial(claim_url="https://x/claim"))
         if request.method == "POST":
             return httpx.Response(
                 201,
@@ -163,7 +167,11 @@ def test_denied_approval_falls_back_to_trial_key(home, monkeypatch, capsys):
 
     _mock_http(monkeypatch, handler)
     assert _run(["init", "--yes", "--agent", "cursor"], monkeypatch) == 0
-    assert cli_auth.load_key() == "sk_trial_K"
+    # Kept as the trial, not as the account key the SDKs read.
+    assert cli_auth.load_key() is None
+    assert cli_trial.load()["key"] == "sk_trial_K"
+    with cli_data.agent_client() as client:  # what `alterlab mcp` uses
+        assert client._client.api_key == "sk_trial_K"
     assert "https://x/claim" in capsys.readouterr().err
 
 
@@ -172,7 +180,7 @@ def test_trial_flag_skips_browser_approval(home, monkeypatch):
 
     def handler(request):
         paths.append(request.url.path)
-        return httpx.Response(201, json={"key": "sk_trial_K"})
+        return httpx.Response(201, json=_trial())
 
     _mock_http(monkeypatch, handler)
     assert _run(["init", "--yes", "--trial", "--agent", "cursor"], monkeypatch) == 0
@@ -198,3 +206,25 @@ def test_existing_key_skips_signup(home, monkeypatch):
     monkeypatch.setenv("ALTERLAB_API_KEY", "sk_have")
     _mock_http(monkeypatch, lambda r: pytest.fail("no network expected"))
     assert _run(["init", "--yes", "--agent", "cursor"], monkeypatch) == 0
+
+
+def test_init_reuses_the_trial_of_an_earlier_command(home, monkeypatch):
+    cli_auth.write_private(cli_trial._path(), _trial())
+    _mock_http(monkeypatch, lambda r: pytest.fail("no second trial"))
+    assert _run(["init", "--yes", "--trial", "--agent", "cursor"], monkeypatch) == 0
+
+
+def test_init_does_not_replace_an_ended_trial(home, monkeypatch, capsys):
+    cli_auth.write_private(
+        cli_trial._path(), {"key": "sk_old", "expires_at": "2020-01-01T00:00:00Z"}
+    )
+    _mock_http(monkeypatch, lambda r: pytest.fail("no second trial"))
+    assert _run(["init", "--yes", "--trial", "--agent", "cursor"], monkeypatch) == 1
+    assert "trial has ended" in capsys.readouterr().err
+    assert not (home / ".cursor" / "mcp.json").exists()
+
+
+def test_mcp_never_starts_a_trial(home, monkeypatch):
+    _mock_http(monkeypatch, lambda r: pytest.fail("no network expected"))
+    with pytest.raises(Exception, match="alterlab login"):
+        cli_data.agent_client()

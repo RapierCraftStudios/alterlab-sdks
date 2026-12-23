@@ -2,9 +2,11 @@
 
 [![npm](https://img.shields.io/npm/v/alterlab-cli?logo=npm)](https://www.npmjs.com/package/alterlab-cli) [![downloads](https://img.shields.io/npm/dm/alterlab-cli)](https://www.npmjs.com/package/alterlab-cli) [![license](https://img.shields.io/badge/license-MIT-blue)](https://github.com/RapierCraftStudios/alterlab-sdks/blob/main/LICENSE) [![source](https://img.shields.io/badge/source-GitHub-181717?logo=github)](https://github.com/RapierCraftStudios/alterlab-sdks/tree/main/cli)
 
-Run the [AlterLab](https://alterlab.io) command-line tool with `npx`, no Python setup needed.
+Run the AlterLab command-line tool with `npx`, no Python setup needed.
 
 `alterlab-cli` is a small launcher. It runs the official [`alterlab`](https://pypi.org/project/alterlab/) Python CLI through [`uvx`](https://docs.astral.sh/uv/) or, if uv is not installed, through `pipx`. Every argument is passed through unchanged.
+
+**[Get a free API key](https://alterlab.io/signup?utm_source=npm&utm_medium=readme&utm_campaign=alterlab-cli)**: up to 5,000 free requests, no card required.
 
 ## Quick start
 
@@ -12,7 +14,9 @@ Run the [AlterLab](https://alterlab.io) command-line tool with `npx`, no Python 
 npx alterlab-cli scrape https://example.com
 ```
 
-Some commands need no account at all:
+That works with no account: `scrape`, `extract`, `screenshot` and `fetch` use a free trial until
+you sign in (`ALTERLAB_NO_TRIAL=1` turns it off; none is started when `CI` is set). These commands
+never need an account:
 
 ```bash
 npx alterlab-cli md https://example.com          # page or HTML file to markdown
@@ -20,11 +24,11 @@ npx alterlab-cli robots https://example.com      # robots.txt, llms.txt and AI-c
 npx alterlab-cli doctor https://example.com      # why a request to this URL is failing
 ```
 
-For everything else, sign in once with a browser-approved device flow, or set `ALTERLAB_API_KEY`:
+For everything else, sign in or sign up once in the browser (nothing to paste), or set `ALTERLAB_API_KEY`:
 
 ```bash
 npx alterlab-cli login
-export ALTERLAB_API_KEY=sk_live_...
+export ALTERLAB_API_KEY=YOUR_API_KEY
 ```
 
 ## Commands
@@ -61,6 +65,5 @@ Prefer Python directly? `pip install alterlab` installs the same `alterlab` comm
 - Source: [RapierCraftStudios/alterlab-sdks/cli](https://github.com/RapierCraftStudios/alterlab-sdks/tree/main/cli)
 - Documentation: `alterlab.io/docs`
 - Issues: [github.com/RapierCraftStudios/alterlab-sdks/issues](https://github.com/RapierCraftStudios/alterlab-sdks/issues)
-- Get an API key: `alterlab.io/signup` (up to 5,000 free requests)
 
 MIT licensed.

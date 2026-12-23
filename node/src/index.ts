@@ -238,7 +238,7 @@ export interface GrowthRunCreateRequest {
 }
 
 /** SDK version — keep in sync with package.json */
-const SDK_VERSION = "2.5.13";
+const SDK_VERSION = "2.5.15";
 
 /** Status codes that should trigger a retry */
 const RETRIABLE_STATUS_CODES = new Set([429, 500, 502, 503, 504]);
@@ -3591,7 +3591,8 @@ export class RateLimitError extends AxiosError {
  * ```
  */
 export class InsufficientFundsError extends AxiosError {
-  readonly billingUrl = "https://alterlab.io/dashboard/billing";
+  readonly billingUrl =
+    "https://alterlab.io/dashboard/billing?utm_source=node-sdk&utm_medium=sdk&utm_campaign=insufficient-funds";
   readonly topupUrl: string | null;
   readonly welcomeOffer: { expires_at: string; match_pct: number } | null;
 
@@ -3772,7 +3773,8 @@ export class AlterLab {
       throw new Error(
         "AlterLab API key is required. Pass apiKey, set the ALTERLAB_API_KEY " +
           "environment variable, or run `alterlab login` (stores it in " +
-          "~/.config/alterlab/credentials.json).",
+          "~/.config/alterlab/credentials.json). No account yet: " +
+          "https://alterlab.io/signup?utm_source=node-sdk&utm_medium=sdk&utm_campaign=missing-key",
       );
     }
     this.apiKey = apiKey;

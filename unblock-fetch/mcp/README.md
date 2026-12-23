@@ -2,7 +2,9 @@
 
 [![npm](https://img.shields.io/npm/v/unblock-fetch-mcp?logo=npm)](https://www.npmjs.com/package/unblock-fetch-mcp) [![downloads](https://img.shields.io/npm/dm/unblock-fetch-mcp)](https://www.npmjs.com/package/unblock-fetch-mcp) [![license](https://img.shields.io/badge/license-MIT-blue)](https://github.com/RapierCraftStudios/alterlab-sdks/blob/main/LICENSE) [![source](https://img.shields.io/badge/source-GitHub-181717?logo=github)](https://github.com/RapierCraftStudios/alterlab-sdks/tree/main/unblock-fetch/mcp)
 
-An [MCP](https://modelcontextprotocol.io) server with one tool, `fetch`. It fetches a URL directly and only retries through [AlterLab](https://alterlab.io) when the site refuses the request (a 403 or 429, a challenge or verification page, or an empty JavaScript shell). It works with Claude Desktop, Claude Code, Cursor, Windsurf and any other MCP client.
+An [MCP](https://modelcontextprotocol.io) server with one tool, `fetch`. It fetches a URL directly and only retries through AlterLab when the site refuses the request (a 403 or 429, a challenge or verification page, or an empty JavaScript shell). It works with Claude Desktop, Claude Code, Cursor, Windsurf and any other MCP client.
+
+**[Get a free API key](https://alterlab.io/signup?utm_source=npm&utm_medium=readme&utm_campaign=unblock-fetch-mcp)**: up to 5,000 free requests, no card required.
 
 ## Run
 
@@ -20,7 +22,7 @@ Claude Desktop, Cursor, Windsurf and other clients take this JSON:
     "unblock-fetch": {
       "command": "npx",
       "args": ["-y", "unblock-fetch-mcp"],
-      "env": { "ALTERLAB_API_KEY": "sk_live_..." }
+      "env": { "ALTERLAB_API_KEY": "YOUR_API_KEY" }
     }
   }
 }
@@ -46,7 +48,7 @@ It returns the page text plus `via` (`direct` or `alterlab`), and `get_key_url` 
 - `ALTERLAB_API_KEY` set: the fallback is billed to your account, and only successful requests are charged.
 - No key: a free keyless trial, capped per IP per day and by a global daily budget. Past a cap the tool returns the original response with `get_key_url`.
 
-Get a key at `alterlab.io/signup` (up to 5,000 free requests). For the full tool set (search, extract, crawl, screenshots), use the AlterLab MCP server (`alterlab.io/docs/integrations/mcp`).
+For the full tool set (search, extract, crawl, screenshots), use the AlterLab MCP server (`alterlab.io/docs/integrations/mcp`).
 
 ## Links
 

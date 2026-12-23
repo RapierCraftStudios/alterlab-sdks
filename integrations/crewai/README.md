@@ -2,7 +2,9 @@
 
 [![PyPI](https://img.shields.io/pypi/v/crewai-alterlab?logo=pypi&logoColor=white)](https://pypi.org/project/crewai-alterlab/) [![downloads](https://img.shields.io/pypi/dm/crewai-alterlab)](https://pypi.org/project/crewai-alterlab/) [![license](https://img.shields.io/badge/license-MIT-blue)](https://github.com/RapierCraftStudios/alterlab-sdks/blob/main/LICENSE) [![source](https://img.shields.io/badge/source-GitHub-181717?logo=github)](https://github.com/RapierCraftStudios/alterlab-sdks/tree/main/integrations/crewai)
 
-CrewAI integration for the [AlterLab](https://alterlab.io) web scraping API.
+CrewAI integration for the AlterLab web scraping API.
+
+**[Get a free API key](https://alterlab.io/signup?utm_source=pypi&utm_medium=readme&utm_campaign=crewai-alterlab)**: up to 5,000 free requests, no card required.
 
 ## Installation
 
@@ -12,13 +14,11 @@ pip install crewai-alterlab
 
 ## Setup
 
-Set your AlterLab API key:
+Set your AlterLab API key, or sign in once with `alterlab login` (the saved key is used):
 
 ```bash
-export ALTERLAB_API_KEY="your-api-key"
+export ALTERLAB_API_KEY="YOUR_API_KEY"
 ```
-
-Get your API key at `alterlab.io/dashboard`.
 
 ## Scrape Tool
 
@@ -139,5 +139,4 @@ print(get("https://example.com", timeout=20).text)
 - Source: [RapierCraftStudios/alterlab-sdks/integrations/crewai](https://github.com/RapierCraftStudios/alterlab-sdks/tree/main/integrations/crewai)
 - Documentation: `alterlab.io/docs/integrations/crewai`
 - Issues: [https://github.com/RapierCraftStudios/alterlab-sdks/issues](https://github.com/RapierCraftStudios/alterlab-sdks/issues)
-- Get an API key: `alterlab.io/signup` (up to 5,000 free requests)
 - Security: see the disclosure policy (`alterlab.io/security/disclosure`) or email [support@alterlab.io](mailto:support@alterlab.io)

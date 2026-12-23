@@ -2,7 +2,9 @@
 
 [![npm](https://img.shields.io/npm/v/alterlab?logo=npm)](https://www.npmjs.com/package/alterlab) [![downloads](https://img.shields.io/npm/dm/alterlab)](https://www.npmjs.com/package/alterlab) [![license](https://img.shields.io/badge/license-MIT-blue)](https://github.com/RapierCraftStudios/alterlab-sdks/blob/main/LICENSE) [![source](https://img.shields.io/badge/source-GitHub-181717?logo=github)](https://github.com/RapierCraftStudios/alterlab-sdks/tree/main/node)
 
-Official Node.js and TypeScript client for [AlterLab](https://alterlab.io): search, read and extract the live web, with automatic fallback from direct fetch to full browser rendering. Pay only for successful requests.
+Official Node.js and TypeScript client for AlterLab: search, read and extract the live web, with automatic fallback from direct fetch to full browser rendering. Pay only for successful requests.
+
+**[Get a free API key](https://alterlab.io/signup?utm_source=npm&utm_medium=readme&utm_campaign=alterlab)**: up to 5,000 free requests, no card required.
 
 ## Installation
 
@@ -15,10 +17,17 @@ npm install alterlab
 ```typescript
 import { AlterLab } from "alterlab";
 
-const client = new AlterLab({ apiKey: "sk_test_..." });
+async function main() {
+  // Reads ALTERLAB_API_KEY, or the key saved by `alterlab login`.
+  const client = new AlterLab({});
+  const result = await client.scrape({
+    url: "https://example.com",
+    formats: ["markdown"],
+  });
+  console.log((result.content as { markdown: string }).markdown);
+}
 
-const result = await client.scrape({ url: "https://example.com" });
-console.log(result.content);
+main();
 ```
 
 Output (the page text for `https://example.com`):
@@ -173,7 +182,7 @@ pauses that domain's queue for the given time. Set `maxConcurrencyPerDomain: 0`
 and/or `maxConcurrency: 0` to opt out.
 
 ```typescript
-const client = new AlterLab({ apiKey: "sk_live_...", maxConcurrencyPerDomain: 3 });
+const client = new AlterLab({ apiKey: "YOUR_API_KEY", maxConcurrencyPerDomain: 3 });
 ```
 
 ### API key lookup
@@ -413,7 +422,7 @@ Do not poll many job ids in a loop. For one job, long-poll with
 
 ```typescript
 const client = new AlterLab({
-  apiKey: "sk_test_...",                    // Optional: falls back to ALTERLAB_API_KEY, then ~/.config/alterlab/credentials.json
+  apiKey: "YOUR_API_KEY",                    // Optional: falls back to ALTERLAB_API_KEY, then ~/.config/alterlab/credentials.json
   baseUrl: "https://api.alterlab.io",       // Default API URL
   maxRetries: 3,                            // Retry count for transient failures
   retryDelay: 1000,                         // Initial retry delay in ms (jittered exponential backoff)
@@ -519,7 +528,7 @@ real `fetch()` carries no auth, supply your API key once via `createFetch()`:
 ```typescript
 import { createFetch } from "alterlab";
 
-const fetch = createFetch({ apiKey: "sk_test_..." });
+const fetch = createFetch({ apiKey: "YOUR_API_KEY" });
 
 const response = await fetch("https://example.com", {
   method: "GET",
@@ -568,7 +577,7 @@ Defaults to a console-based logger; pass `silentLogger` to disable output entire
 ```typescript
 import { createFetch, silentLogger } from "alterlab";
 
-const fetch = createFetch({ apiKey: "sk_test_...", logger: silentLogger });
+const fetch = createFetch({ apiKey: "YOUR_API_KEY", logger: silentLogger });
 ```
 
 If your process already exports `ALTERLAB_API_KEY` into its environment (common for agent
@@ -644,6 +653,6 @@ For pages that only sometimes need a browser, prefer `render_js: "auto"` from th
 
 ## Links
 
-- Dashboard (`alterlab.io/dashboard`) — Get your API key
+- Dashboard (`alterlab.io/dashboard`) — create and revoke API keys
 - API Documentation (`alterlab.io/docs`) — Full API reference
 - [PyPI package](https://pypi.org/project/alterlab/) — Python SDK

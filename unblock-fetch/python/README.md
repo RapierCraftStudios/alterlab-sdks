@@ -2,7 +2,9 @@
 
 [![PyPI](https://img.shields.io/pypi/v/unblock-fetch?logo=pypi&logoColor=white)](https://pypi.org/project/unblock-fetch/) [![downloads](https://img.shields.io/pypi/dm/unblock-fetch)](https://pypi.org/project/unblock-fetch/) [![license](https://img.shields.io/badge/license-MIT-blue)](https://github.com/RapierCraftStudios/alterlab-sdks/blob/main/LICENSE) [![source](https://img.shields.io/badge/source-GitHub-181717?logo=github)](https://github.com/RapierCraftStudios/alterlab-sdks/tree/main/unblock-fetch/python)
 
-A drop-in `requests.get` / `httpx.get` that tries the request directly first and only calls [AlterLab](https://alterlab.io) when the site refuses it: a 403 or 429, a challenge or verification page, or an empty JavaScript shell. Requests that already work never leave your machine.
+A drop-in `requests.get` / `httpx.get` that tries the request directly first and only calls AlterLab when the site refuses it: a 403 or 429, a challenge or verification page, or an empty JavaScript shell. Requests that already work never leave your machine.
+
+**[Get a free API key](https://alterlab.io/signup?utm_source=pypi&utm_medium=readme&utm_campaign=unblock-fetch)**: up to 5,000 free requests, no card required.
 
 ## Install
 
@@ -40,8 +42,6 @@ Use `is_blocked(status_code, body)` on its own if you only want the detection.
 - A direct request that succeeds is returned as-is and never calls AlterLab. A plain 404 is returned as-is too.
 - With `ALTERLAB_API_KEY` set (or `api_key=`), the fallback is billed to your account, and only successful requests are charged.
 - With no key it uses a free keyless trial, capped per IP per day and by a global daily budget. Past a cap you get the original response back with `get_key_url` and `next_action`.
-
-Get a key at `alterlab.io/signup` (up to 5,000 free requests).
 
 ## Related
 

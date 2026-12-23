@@ -24,7 +24,11 @@ def _http(
     inner = client._client
     return httpx.Client(
         base_url=inner.base_url,
-        headers={"X-API-Key": inner.api_key, "Content-Type": "application/json"},
+        headers={
+            "X-API-Key": inner.api_key,
+            "Content-Type": "application/json",
+            "X-AlterLab-Source": inner.client.headers["X-AlterLab-Source"],
+        },
         timeout=httpx.Timeout(30.0, read=None),
         transport=transport,
     )

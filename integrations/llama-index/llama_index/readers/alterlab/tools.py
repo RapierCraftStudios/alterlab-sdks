@@ -7,7 +7,7 @@ Usage with an agent::
 
     from llama_index.readers.alterlab import AlterLabScrapeTool
 
-    tool = AlterLabScrapeTool(api_key="sk_live_...")
+    tool = AlterLabScrapeTool(api_key="YOUR_API_KEY")
     function_tool = tool.to_tool()
 """
 
@@ -29,7 +29,7 @@ class AlterLabScrapeTool:
     to fetch and read web page content on demand.
 
     Args:
-        api_key: AlterLab API key (``sk_live_...``). If not provided, reads
+        api_key: AlterLab API key (``YOUR_API_KEY``). If not provided, reads
             from the ``ALTERLAB_API_KEY`` environment variable.
         mode: Default scraping mode — ``"auto"`` (default), ``"html"``, ``"js"``,
             ``"pdf"``, or ``"ocr"``. Passed through to the underlying
@@ -47,7 +47,7 @@ class AlterLabScrapeTool:
 
         from llama_index.readers.alterlab import AlterLabScrapeTool
 
-        tool = AlterLabScrapeTool(api_key="sk_live_...")
+        tool = AlterLabScrapeTool(api_key="YOUR_API_KEY")
         result = tool.scrape("https://example.com")
         print(result)
 
@@ -57,7 +57,7 @@ class AlterLabScrapeTool:
         from llama_index.llms.openai import OpenAI
         from llama_index.readers.alterlab import AlterLabScrapeTool
 
-        scrape_tool = AlterLabScrapeTool(api_key="sk_live_...")
+        scrape_tool = AlterLabScrapeTool(api_key="YOUR_API_KEY")
         agent = ReActAgent.from_tools(
             [scrape_tool.to_tool()],
             llm=OpenAI(model="gpt-4"),
@@ -173,7 +173,7 @@ class AlterLabSearchTool:
 
     Example::
 
-        tool = AlterLabSearchTool(api_key="sk_live_...", num_results=5)
+        tool = AlterLabSearchTool(api_key="YOUR_API_KEY", num_results=5)
         function_tool = tool.to_tool()
     """
 

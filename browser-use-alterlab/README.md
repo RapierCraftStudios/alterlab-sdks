@@ -1,13 +1,21 @@
 # browser-use-alterlab
 
-A [browser-use](https://github.com/browser-use/browser-use) custom action that reads a URL directly and calls [AlterLab](https://alterlab.io) only when the page is a challenge or block.
+A [browser-use](https://github.com/browser-use/browser-use) custom action that reads a URL directly and calls AlterLab only when the page is a challenge or block.
 
 Keywords: browser-use, website-compatibility, challenge-resolution, ai-agents.
+
+**[Get a free API key](https://alterlab.io/signup?utm_source=pypi&utm_medium=readme&utm_campaign=browser-use-alterlab)**: up to 5,000 free requests, no card required.
 
 ## Install
 
 ```bash
 pip install browser-use-alterlab
+```
+
+Not on PyPI yet? Install from source:
+
+```bash
+pip install "git+https://github.com/RapierCraftStudios/alterlab-sdks.git#subdirectory=browser-use-alterlab"
 ```
 
 ## Usage

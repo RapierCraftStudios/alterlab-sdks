@@ -278,7 +278,7 @@ export type AlterLabFetchFunction = (
  * ```ts
  * import { createFetch } from "alterlab";
  *
- * const fetch = createFetch({ apiKey: "sk_live_..." });
+ * const fetch = createFetch({ apiKey: "YOUR_API_KEY" });
  *
  * const response = await fetch("https://example.com", {
  *   headers: { "X-Custom-Header": "value" },
@@ -294,7 +294,7 @@ export type AlterLabFetchFunction = (
  * ```ts
  * import { createFetch, silentLogger } from "alterlab";
  *
- * const fetch = createFetch({ apiKey: "sk_live_...", logger: silentLogger });
+ * const fetch = createFetch({ apiKey: "YOUR_API_KEY", logger: silentLogger });
  * ```
  */
 export function createFetch(

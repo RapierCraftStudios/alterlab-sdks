@@ -1,8 +1,10 @@
 # AlterLab SDKs
 
-Official client libraries and integrations for [AlterLab](https://alterlab.io), the web data API for apps and AI agents: search, read and extract the live web, with automatic fallback from a direct fetch to full browser rendering. You pay only for successful requests.
+Official client libraries and integrations for AlterLab, the web data API for apps and AI agents: search, read and extract the live web, with automatic fallback from a direct fetch to full browser rendering. You pay only for successful requests.
 
 Every package here is published from this source by an automated release after each AlterLab production deploy, so the code you read is the code you install.
+
+**[Get a free API key](https://alterlab.io/signup?utm_source=github&utm_medium=readme&utm_campaign=alterlab-sdks)**: up to 5,000 free requests, no card required.
 
 ## Packages
 
@@ -27,9 +29,16 @@ Also from AlterLab:
 ```typescript
 import { AlterLab } from "alterlab";
 
-const client = new AlterLab({ apiKey: process.env.ALTERLAB_API_KEY });
-const result = await client.scrape({ url: "https://example.com" });
-console.log(result.content);
+async function main() {
+  const client = new AlterLab({ apiKey: process.env.ALTERLAB_API_KEY });
+  const result = await client.scrape({
+    url: "https://example.com",
+    formats: ["markdown"],
+  });
+  console.log((result.content as { markdown: string }).markdown);
+}
+
+main();
 ```
 
 ```python
@@ -40,13 +49,13 @@ from alterlab import AlterLab
 
 async def main():
     async with AlterLab(api_key=os.environ["ALTERLAB_API_KEY"]) as client:
-        result = await client.scrape("https://example.com")
-        print(result["content"])
+        result = await client.scrape("https://example.com", formats=["markdown"])
+        print(result["content"]["markdown"])
 
 asyncio.run(main())
 ```
 
-Get an API key at [alterlab.io/signup](https://alterlab.io/signup) (up to 5,000 free requests). Documentation: [alterlab.io/docs](https://alterlab.io/docs).
+The examples read `ALTERLAB_API_KEY`. Documentation: [alterlab.io/docs](https://alterlab.io/docs).
 
 ## Releases and verification
 

@@ -105,3 +105,34 @@ describe("alterlabFallbackTool", () => {
     );
   });
 });
+
+describe("AlterLab call identity and errors", () => {
+  const blocked = async () => ({ status: 403, text: "Forbidden" });
+
+  it("sends ai-sdk/<package version> as X-AlterLab-Source", async () => {
+    let headers: Record<string, string> = {};
+    await fetchWithAlterLabFallback("https://e.com/p", {
+      fetch: blocked,
+      apiKey: "k",
+      alterlabFetch: (async (_u: string, init?: RequestInit) => {
+        headers = init?.headers as Record<string, string>;
+        return new Response(JSON.stringify({ content: "x" }), { status: 200 });
+      }) as unknown as typeof fetch,
+    });
+    const { version } = require("../package.json");
+    expect(headers["X-AlterLab-Source"]).toBe(`ai-sdk/${version}`);
+  });
+
+  it("links tagged billing when out of credit", async () => {
+    await expect(
+      fetchWithAlterLabFallback("https://e.com/p", {
+        fetch: blocked,
+        apiKey: "k",
+        alterlabFetch: (async () =>
+          new Response("{}", { status: 402 })) as unknown as typeof fetch,
+      }),
+    ).rejects.toThrow(
+      "dashboard/billing?utm_source=ai-sdk&utm_medium=sdk&utm_campaign=insufficient-funds",
+    );
+  });
+});

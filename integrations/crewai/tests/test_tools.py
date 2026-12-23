@@ -88,10 +88,9 @@ class TestScrapeToolInit:
         assert tool.api_key == "sk_live_xyz"
 
     def test_init_requires_api_key(self):
-        with patch.dict("os.environ", {}, clear=True):
-            import os
-
-            os.environ.pop("ALTERLAB_API_KEY", None)
+        with patch.dict("os.environ", {}, clear=True), patch(
+            "alterlab.cli_auth.load_key", return_value=None
+        ):
             with pytest.raises(ValueError, match="API key is required"):
                 AlterLabScrapeTool()
 
@@ -152,10 +151,9 @@ class TestCrawlToolInit:
             assert "crawl" in tool.description.lower()
 
     def test_init_requires_api_key(self):
-        with patch.dict("os.environ", {}, clear=True):
-            import os
-
-            os.environ.pop("ALTERLAB_API_KEY", None)
+        with patch.dict("os.environ", {}, clear=True), patch(
+            "alterlab.cli_auth.load_key", return_value=None
+        ):
             with pytest.raises(ValueError, match="API key is required"):
                 AlterLabCrawlTool()
 
@@ -290,3 +288,37 @@ class TestSearchTool:
             out = AlterLabSearchTool(api_key="sk_test")._run("q")
         assert "Error searching" in out and "boom" in out
         client.close.assert_called_once()
+
+
+class TestStoredKeyAndSource:
+    @pytest.fixture(autouse=True)
+    def _isolate(self, monkeypatch, tmp_path):
+        monkeypatch.delenv("ALTERLAB_API_KEY", raising=False)
+        monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+        monkeypatch.setattr("alterlab.cli_auth._keyring", lambda: None)
+
+    def test_key_saved_by_alterlab_login_is_used(self):
+        from alterlab.cli_auth import store_key
+
+        from crewai_alterlab.utilities import get_api_key
+
+        store_key("sk_stored")
+        assert get_api_key() == "sk_stored"
+        assert get_api_key("sk_explicit") == "sk_explicit"
+
+    def test_missing_key_links_tagged_signup(self):
+        from crewai_alterlab.utilities import get_api_key
+
+        with pytest.raises(ValueError, match="utm_source=crewai&utm_medium=sdk"):
+            get_api_key()
+
+    def test_client_sends_adapter_source(self):
+        from alterlab import AlterLabSync
+
+        from crewai_alterlab import __version__
+        from crewai_alterlab.utilities import tag_client
+
+        client = tag_client(AlterLabSync(api_key="sk_x"))
+        sent = client._client.client.headers["X-AlterLab-Source"]
+        assert sent == f"crewai/{__version__}"
+        client.close()

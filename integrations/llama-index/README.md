@@ -2,10 +2,12 @@
 
 [![PyPI](https://img.shields.io/pypi/v/llama-index-readers-alterlab?logo=pypi&logoColor=white)](https://pypi.org/project/llama-index-readers-alterlab/) [![downloads](https://img.shields.io/pypi/dm/llama-index-readers-alterlab)](https://pypi.org/project/llama-index-readers-alterlab/) [![license](https://img.shields.io/badge/license-MIT-blue)](https://github.com/RapierCraftStudios/alterlab-sdks/blob/main/LICENSE) [![source](https://img.shields.io/badge/source-GitHub-181717?logo=github)](https://github.com/RapierCraftStudios/alterlab-sdks/tree/main/integrations/llama-index)
 
-Official [AlterLab](https://alterlab.io) data reader for [LlamaIndex](https://www.llamaindex.ai/).
+Official AlterLab data reader for [LlamaIndex](https://www.llamaindex.ai/).
 
 Scrape any web page — including JavaScript-heavy SPAs and pages that need full browser rendering — and load
 the results directly into LlamaIndex Documents for RAG pipelines.
+
+**[Get a free API key](https://alterlab.io/signup?utm_source=pypi&utm_medium=readme&utm_campaign=llama-index-readers-alterlab)**: up to 5,000 free requests, no card required.
 
 ## Installation
 
@@ -18,7 +20,8 @@ pip install llama-index-readers-alterlab
 ```python
 from llama_index.readers.alterlab import AlterLabReader
 
-reader = AlterLabReader(api_key="sk_live_...")
+# Reads ALTERLAB_API_KEY, or the key saved by `alterlab login`.
+reader = AlterLabReader()
 
 # Load one page
 docs = reader.load_data(["https://example.com/docs"])
@@ -42,7 +45,7 @@ from llama_index.readers.alterlab import AlterLabReader
 Settings.llm = OpenAI(model="gpt-4o-mini")
 Settings.embed_model = OpenAIEmbedding()
 
-reader = AlterLabReader(api_key="sk_live_...")
+reader = AlterLabReader()
 docs = reader.load_data([
     "https://docs.stripe.com/api/charges",
     "https://docs.stripe.com/api/refunds",
@@ -61,7 +64,7 @@ its lifetime. Use it as a context manager so the client is closed automatically:
 ```python
 from llama_index.readers.alterlab import AlterLabReader
 
-with AlterLabReader(api_key="sk_live_...") as reader:
+with AlterLabReader() as reader:
     docs = reader.load_data(["https://example.com/docs"])
     print(docs[0].text)
 ```
@@ -69,7 +72,7 @@ with AlterLabReader(api_key="sk_live_...") as reader:
 If you can't use a `with` block, call `close()` explicitly when you're done with the reader:
 
 ```python
-reader = AlterLabReader(api_key="sk_live_...")
+reader = AlterLabReader()
 docs = reader.load_data(["https://example.com/docs"])
 reader.close()
 ```
@@ -102,7 +105,7 @@ reader) is a no-op.
 ```python
 from llama_index.readers.alterlab import AlterLabSearchTool
 
-tool = AlterLabSearchTool(api_key="sk_live_...", num_results=5, engine="google")
+tool = AlterLabSearchTool(num_results=5, engine="google")
 function_tool = tool.to_tool()  # use with a LlamaIndex agent
 ```
 

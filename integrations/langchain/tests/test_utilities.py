@@ -30,10 +30,9 @@ class TestGetApiKey:
             assert get_api_key("sk_explicit") == "sk_explicit"
 
     def test_missing_key_raises(self):
-        with patch.dict("os.environ", {}, clear=True):
-            import os
-
-            os.environ.pop("ALTERLAB_API_KEY", None)
+        with patch.dict("os.environ", {}, clear=True), patch(
+            "alterlab.cli_auth.load_key", return_value=None
+        ):
             with pytest.raises(ValueError, match="API key is required"):
                 get_api_key()
 
@@ -152,3 +151,37 @@ class TestBuildMetadata:
         meta = build_metadata(result, "https://example.com")
         assert meta["title"] == "Real Title"
         assert meta["custom_field"] == "value"
+
+
+class TestStoredKeyAndSource:
+    @pytest.fixture(autouse=True)
+    def _isolate(self, monkeypatch, tmp_path):
+        monkeypatch.delenv("ALTERLAB_API_KEY", raising=False)
+        monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+        monkeypatch.setattr("alterlab.cli_auth._keyring", lambda: None)
+
+    def test_key_saved_by_alterlab_login_is_used(self):
+        from alterlab.cli_auth import store_key
+
+        from langchain_alterlab.utilities import get_api_key
+
+        store_key("sk_stored")
+        assert get_api_key() == "sk_stored"
+        assert get_api_key("sk_explicit") == "sk_explicit"
+
+    def test_missing_key_links_tagged_signup(self):
+        from langchain_alterlab.utilities import get_api_key
+
+        with pytest.raises(ValueError, match="utm_source=langchain&utm_medium=sdk"):
+            get_api_key()
+
+    def test_client_sends_adapter_source(self):
+        from alterlab import AlterLabSync
+
+        from langchain_alterlab import __version__
+        from langchain_alterlab.utilities import tag_client
+
+        client = tag_client(AlterLabSync(api_key="sk_x"))
+        sent = client._client.client.headers["X-AlterLab-Source"]
+        assert sent == f"langchain/{__version__}"
+        client.close()

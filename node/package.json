@@ -1,6 +1,6 @@
 {
   "name": "alterlab",
-  "version": "2.5.13",
+  "version": "2.5.15",
   "description": "Official Node.js and TypeScript client for AlterLab: search, read and extract the live web, with automatic fallback from direct fetch to full browser rendering. Pay only for successful requests.",
   "keywords": [
     "alterlab",
@@ -14,7 +14,7 @@
     "markdown",
     "headless-browser"
   ],
-  "homepage": "https://alterlab.io/docs/sdk/node?utm_source=npm&utm_medium=registry&utm_campaign=ecosystem",
+  "homepage": "https://alterlab.io/docs/sdk/node?utm_source=npm&utm_medium=registry&utm_campaign=alterlab",
   "bugs": {
     "url": "https://github.com/RapierCraftStudios/alterlab-sdks/issues"
   },

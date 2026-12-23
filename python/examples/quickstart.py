@@ -26,7 +26,7 @@ async def example_simple_scraping():
     print("Example 1: Simple HTML Scraping")
     print("=" * 60)
 
-    async with AlterLab(api_key="sk_test_...") as client:
+    async with AlterLab() as client:
         # Simple scraping with default settings
         result = await client.scrape("https://example.com")
 
@@ -44,7 +44,7 @@ async def example_javascript_rendering():
     print("Example 2: JavaScript Rendering with Screenshot")
     print("=" * 60)
 
-    async with AlterLab(api_key="sk_test_...") as client:
+    async with AlterLab() as client:
         # Render JavaScript and capture screenshot
         result = await client.scrape_js(
             "https://example.com",
@@ -66,7 +66,7 @@ async def example_advanced_options():
     print("Example 3: Advanced Options")
     print("=" * 60)
 
-    async with AlterLab(api_key="sk_test_...") as client:
+    async with AlterLab() as client:
         # Configure advanced options
         advanced = AdvancedOptions(
             render_js=True,
@@ -94,7 +94,7 @@ async def example_cost_estimation():
     print("Example 4: Cost Estimation")
     print("=" * 60)
 
-    async with AlterLab(api_key="sk_test_...") as client:
+    async with AlterLab() as client:
         # Estimate cost before scraping
         estimate = await client.estimate_cost(
             "https://example.com",
@@ -130,7 +130,7 @@ async def example_cost_controls():
     print("Example 5: Cost Controls")
     print("=" * 60)
 
-    async with AlterLab(api_key="sk_test_...") as client:
+    async with AlterLab() as client:
         # Set strict cost limits
         cost_controls = CostControls(
             max_credits=5,  # Don't spend more than 5 credits
@@ -167,7 +167,7 @@ async def example_structured_extraction():
     print("Example 6: Structured Extraction")
     print("=" * 60)
 
-    async with AlterLab(api_key="sk_test_...") as client:
+    async with AlterLab() as client:
         # Method 1: Use pre-defined profile
         result = await client.scrape(
             "https://example.com/product", extraction_profile="product"
@@ -211,7 +211,7 @@ async def example_async_polling():
     print("Example 7: Async Job Polling")
     print("=" * 60)
 
-    async with AlterLab(api_key="sk_test_...") as client:
+    async with AlterLab() as client:
         # Start async job (returns immediately with job_id)
         response = await client.scrape(
             "https://example.com", sync=False  # Don't wait for completion
@@ -244,7 +244,7 @@ async def example_batch_scraping():
     print("Example 8: Batch Scraping")
     print("=" * 60)
 
-    async with AlterLab(api_key="sk_test_...") as client:
+    async with AlterLab() as client:
         # Submit batch of requests
         requests = [
             {"url": "https://example.com/page1", "mode": "html"},
@@ -287,7 +287,7 @@ async def example_pdf_and_ocr():
     print("Example 9: PDF and OCR")
     print("=" * 60)
 
-    async with AlterLab(api_key="sk_test_...") as client:
+    async with AlterLab() as client:
         # Extract text from PDF
         result = await client.scrape_pdf(
             "https://example.com/document.pdf", format="markdown"  # or "text"
@@ -313,7 +313,7 @@ async def example_usage_tracking():
     print("Example 10: Usage Tracking")
     print("=" * 60)
 
-    async with AlterLab(api_key="sk_test_...") as client:
+    async with AlterLab() as client:
         # Check current usage
         usage = await client.get_usage()
 
@@ -350,9 +350,7 @@ async def example_error_handling():
 
     from alterlab import AlterLabAPIError, AlterLabTimeoutError, JobExpiredError
 
-    async with AlterLab(
-        api_key="sk_test_...", timeout=30, max_retries=3, retry_delay=1.0
-    ) as client:
+    async with AlterLab(timeout=30, max_retries=3, retry_delay=1.0) as client:
         try:
             # This will automatically retry on transient failures
             result = await client.scrape("https://example.com")
@@ -371,7 +369,7 @@ async def example_error_handling():
             print(f"Unexpected error: {e}")
 
     # Async job with expired-job detection
-    async with AlterLab(api_key="sk_test_...") as client:
+    async with AlterLab() as client:
         response = await client.scrape("https://example.com", sync=False)
         job_id = response["job_id"]
 
@@ -397,7 +395,7 @@ async def example_convenience_methods():
     print("Example 12: Convenience Methods")
     print("=" * 60)
 
-    async with AlterLab(api_key="sk_test_...") as client:
+    async with AlterLab() as client:
         # Simple HTML scraping
         result = await client.scrape_html("https://example.com")
         print(f"HTML scraping: {result['billing']['total_credits']} credits")
@@ -425,7 +423,7 @@ async def example_backwards_compatibility():
 
     import warnings
 
-    async with AlterLab(api_key="sk_test_...") as client:
+    async with AlterLab() as client:
         # Old method (deprecated, but still works)
         with warnings.catch_warnings(record=True) as w:
             warnings.simplefilter("always")
@@ -447,7 +445,7 @@ async def example_synchronous_wrapper():
     from alterlab.client import AlterLabSync
 
     # Use synchronous wrapper for non-async code
-    with AlterLabSync(api_key="sk_test_...") as client:
+    with AlterLabSync() as client:
         result = client.scrape("https://example.com")
         print(f"Synchronous scrape: {result['status_code']}")
         print(f"Credits used: {result['billing']['total_credits']}")

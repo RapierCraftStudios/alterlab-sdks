@@ -5,7 +5,7 @@ description = "LlamaIndex data reader for AlterLab: load pages from the live web
 authors = ["AlterLab <dev@alterlab.io>"]
 license = "MIT"
 readme = "README.md"
-homepage = "https://alterlab.io/?utm_source=pypi&utm_medium=registry&utm_campaign=ecosystem"
+homepage = "https://alterlab.io/?utm_source=pypi&utm_medium=registry&utm_campaign=llama-index-readers-alterlab"
 repository = "https://github.com/RapierCraftStudios/alterlab-sdks"
 documentation = "https://alterlab.io/docs/integrations/llamaindex"
 keywords = ["llama-index", "web-scraping", "rag", "data-reader", "alterlab"]

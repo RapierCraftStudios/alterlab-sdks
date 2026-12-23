@@ -6,7 +6,7 @@ from alterlab import AlterLab
 
 
 async def main():
-    async with AlterLab(api_key="sk_test_...") as client:
+    async with AlterLab() as client:
         # 1. Start a crawl (returns immediately)
         crawl = await client.crawl(
             "https://example.com",

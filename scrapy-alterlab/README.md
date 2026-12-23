@@ -1,15 +1,23 @@
 # scrapy-alterlab
 
-[![PyPI](https://img.shields.io/pypi/v/scrapy-alterlab?logo=pypi&logoColor=white)](https://pypi.org/project/scrapy-alterlab/) [![license](https://img.shields.io/badge/license-MIT-blue)](https://github.com/RapierCraftStudios/alterlab-sdks/blob/main/LICENSE)
+[![license](https://img.shields.io/badge/license-MIT-blue)](https://github.com/RapierCraftStudios/alterlab-sdks/blob/main/LICENSE)
 
-A Scrapy downloader middleware that retries a response through [AlterLab](https://alterlab.io) only when it is a challenge or block page (a Cloudflare or DataDome interstitial, a CAPTCHA, a 403 or 429, an empty JavaScript shell). Responses that already work are never touched.
+A Scrapy downloader middleware that retries a response through AlterLab only when it is a challenge or block page (a Cloudflare or DataDome interstitial, a CAPTCHA, a 403 or 429, an empty JavaScript shell). Responses that already work are never touched.
 
 Keywords: scrapy, anti-bot, cloudflare, captcha, scraping.
+
+**[Get a free API key](https://alterlab.io/signup?utm_source=pypi&utm_medium=readme&utm_campaign=scrapy-alterlab)**: up to 5,000 free requests, no card required.
 
 ## Install
 
 ```bash
 pip install scrapy-alterlab
+```
+
+Not on PyPI yet? Install from source:
+
+```bash
+pip install "git+https://github.com/RapierCraftStudios/alterlab-sdks.git#subdirectory=scrapy-alterlab"
 ```
 
 ## Usage

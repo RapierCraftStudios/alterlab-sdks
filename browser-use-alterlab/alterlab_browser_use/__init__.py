@@ -2,6 +2,7 @@
 
 from typing import Any, Callable, Optional
 
+import httpx
 from unblock_fetch import get as fetch_with_fallback
 
 __version__ = "0.1.0"
@@ -13,13 +14,31 @@ ACTION_DESCRIPTION = (
 )
 
 
+def _tag_request(request: httpx.Request) -> None:
+    """Name this adapter on AlterLab calls made by unblock-fetch.
+
+    The keyless-trial mint keeps unblock-fetch's own name: the API applies its trial caps by it.
+    """
+    if "X-AlterLab-Source" in request.headers and not request.url.path.endswith(
+        "/agent/trial"
+    ):
+        request.headers["X-AlterLab-Source"] = f"browser-use/{__version__}"
+
+
+def _fetch_tagged(url: str, **kwargs: Any) -> Any:
+    with httpx.Client(
+        follow_redirects=True, event_hooks={"request": [_tag_request]}
+    ) as client:
+        return fetch_with_fallback(url, client=client, **kwargs)
+
+
 def fetch_blocked_page(
     url: str,
     *,
     api_key: Optional[str] = None,
     base_url: Optional[str] = None,
     max_chars: int = 20000,
-    fetch: Callable[..., Any] = fetch_with_fallback,
+    fetch: Callable[..., Any] = _fetch_tagged,
 ) -> str:
     """Return the page text (truncated to ``max_chars``) prefixed with how it was fetched."""
     result = fetch(url, api_key=api_key, base_url=base_url)

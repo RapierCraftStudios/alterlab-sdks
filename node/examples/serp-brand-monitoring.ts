@@ -8,7 +8,7 @@
  * - Generating brand presence reports
  */
 
-const API_KEY = "sk_test_...";
+const API_KEY = process.env.ALTERLAB_API_KEY ?? "YOUR_API_KEY";
 const BASE_URL = "https://api.alterlab.io/v1/serp";
 
 // Types imported from serp-basic.ts (duplicated here for standalone use)

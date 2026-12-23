@@ -14,14 +14,24 @@ from . import (
     cli_local,
     cli_routing,
     cli_runs,
+    cli_trial,
     listings,
     mcp_stdio,
 )
-from .client import AlterLabError, AlterLabSync
+from .client import AlterLabAPIError, AlterLabError, AlterLabSync
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="alterlab")
+    parser = argparse.ArgumentParser(
+        prog="alterlab",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=(
+            "No account yet? `alterlab scrape https://example.com` runs on a free "
+            "trial\n(scrape, extract, screenshot, fetch; ALTERLAB_NO_TRIAL=1 turns "
+            "it off).\n`alterlab login` creates or connects an account and saves "
+            "the key."
+        ),
+    )
     sub = parser.add_subparsers(dest="command", required=True)
     fb = sub.add_parser("feedback", help="Tell AlterLab what went wrong")
     fb.add_argument("--category", required=True, help="e.g. blocked, bug, docs")
@@ -75,8 +85,14 @@ def _add_commands(sub) -> None:
         "--max-cost", type=float, metavar="USD", help="Hard spend cap in USD"
     )
 
-    login = sub.add_parser("login", help="Sign in with a human-approved device flow")
-    login.add_argument("--email", default=os.environ.get("ALTERLAB_EMAIL"))
+    login = sub.add_parser(
+        "login", help="Sign in or sign up in the browser and save the API key"
+    )
+    login.add_argument(
+        "--email",
+        default=os.environ.get("ALTERLAB_EMAIL"),
+        help="Only let this account approve (default: whoever signs in on the page)",
+    )
     login.add_argument("--agent-name", default="alterlab-cli")
     login.add_argument("--base-url", default=cli_auth.DEFAULT_BASE_URL)
 
@@ -85,7 +101,7 @@ def _add_commands(sub) -> None:
     )
     init.add_argument("--agent", choices=sorted(cli_init.AGENTS), help="Skip detection")
     init.add_argument(
-        "--trial", action="store_true", help="Use a trial key, no sign-in"
+        "--trial", action="store_true", help="Use the free trial, no sign-in"
     )
     init.add_argument("--yes", "-y", action="store_true", help="Write without asking")
     init.add_argument(
@@ -201,12 +217,58 @@ def _routing_policy(args, domains: List[str]) -> int:
     return 0
 
 
+def _data_command(args) -> int:
+    """Run a data command with the configured key, else on the free trial."""
+    trial = None
+
+    def open_client():
+        nonlocal trial
+        if cli_auth.load_key():
+            return cli_data.client_from_env()
+        record = cli_trial.stored()
+        in_trial = args.command in cli_trial.COMMANDS
+        if record and not (in_trial and cli_trial.active(record)):
+            key = cli_trial.collect(record)  # the person may have claimed it
+            if key:
+                return cli_data.new_client(key)
+        if not in_trial:
+            if record:
+                raise AlterLabError(
+                    f"`{args.command}` is not part of the free trial: "
+                    f"{cli_trial.next_step(record)}"
+                )
+            return cli_data.client_from_env()
+        trial = cli_trial.obtain()
+        return cli_data.new_client(trial["key"])
+
+    try:
+        if args.command == "fetch":  # opens a client only if the direct fetch fails
+            code = cli_data.cmd_fetch(args, open_client)
+        else:
+            with open_client() as client:
+                code = DATA_COMMANDS[args.command](args, client)
+    except AlterLabAPIError as exc:
+        if trial and exc.status_code == 401 and cli_trial.collect(trial):
+            return _data_command(args)  # once: it now has the account key
+        line = cli_trial.failure_line(exc, trial) if trial else None
+        if line is None:
+            if trial:
+                print(cli_trial.notice(trial), file=sys.stderr)
+            raise
+        print(line, file=sys.stderr)
+        return 1
+    except Exception:
+        if trial:
+            print(cli_trial.notice(trial), file=sys.stderr)
+        raise
+    if trial:
+        print(cli_trial.notice(trial), file=sys.stderr)
+    return code
+
+
 def _run(args) -> int:
     cmd = args.command
     if cmd == "login":
-        if not args.email:
-            print("alterlab: login needs --email (or $ALTERLAB_EMAIL)", file=sys.stderr)
-            return 2
         return cli_auth.login(args.email, args.agent_name, args.base_url)
     if cmd == "init":
         return cli_init.run_init(args)
@@ -226,14 +288,11 @@ def _run(args) -> int:
     if cmd == "routing-policy":
         domains = [d.strip() for d in (args.domains or "").split(",") if d.strip()]
         return _routing_policy(args, domains)
-    if cmd == "fetch":
-        return cli_data.cmd_fetch(args)
     if cmd == "hands":
         with cli_data.client_from_env() as client:
             return cli_hands.run(args, client)
-    if cmd in DATA_COMMANDS:
-        with cli_data.client_from_env() as client:
-            return DATA_COMMANDS[cmd](args, client)
+    if cmd == "fetch" or cmd in DATA_COMMANDS:
+        return _data_command(args)
     raise AlterLabError(f"unknown command {cmd}")
 
 
@@ -253,7 +312,7 @@ def main(argv: Optional[List[str]] = None) -> int:
 
 def _feedback(args) -> int:
     try:
-        with AlterLabSync() as client:
+        with AlterLabSync(source=cli_auth.cli_headers()["X-AlterLab-Source"]) as client:
             result = client.feedback(
                 args.category,
                 args.tried,

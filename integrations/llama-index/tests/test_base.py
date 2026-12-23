@@ -115,6 +115,7 @@ def test_reader_explicit_api_key_wins_over_env(monkeypatch):
 def test_reader_missing_api_key_raises(monkeypatch):
     """AlterLabReader raises ValueError when no api_key and no env var are set."""
     monkeypatch.delenv("ALTERLAB_API_KEY", raising=False)
+    monkeypatch.setattr("alterlab.cli_auth.load_key", lambda: None)
     with patch("llama_index.readers.alterlab.base.AlterLabSync"):
         with patch("llama_index.readers.alterlab.base.AdvancedOptions"):
             from llama_index.readers.alterlab import AlterLabReader
@@ -305,3 +306,26 @@ def test_double_context_manager_exit_is_idempotent(reader, mock_sync_client):
     with reader:
         pass
     mock_sync_client.close.assert_called_once()
+
+
+def test_reader_uses_saved_login_and_names_itself(monkeypatch, tmp_path):
+    from alterlab.cli_auth import store_key
+
+    from llama_index.readers.alterlab import AlterLabReader
+
+    monkeypatch.delenv("ALTERLAB_API_KEY", raising=False)
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.setattr("alterlab.cli_auth._keyring", lambda: None)
+    store_key("sk_stored")
+
+    with AlterLabReader() as reader:
+        assert reader._api_key == "sk_stored"
+        headers = reader._client._client.client.headers
+        assert headers["X-AlterLab-Source"].startswith("llamaindex/")
+
+
+def test_reads_the_content_dict_the_api_returns(reader, mock_sync_client):
+    mock_sync_client.scrape.return_value = {
+        "content": {"text": "Example Domain", "markdown": "# Example Domain"}
+    }
+    assert reader.load_data(["https://example.com"])[0].text == "# Example Domain"

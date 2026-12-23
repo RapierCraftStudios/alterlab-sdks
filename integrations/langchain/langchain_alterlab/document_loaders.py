@@ -29,6 +29,7 @@ from langchain_alterlab.utilities import (
     extract_page_content,
     get_api_key,
     get_api_url,
+    tag_client,
 )
 
 logger = logging.getLogger(__name__)
@@ -152,7 +153,7 @@ class AlterLabLoader(BaseLoader):
         """
         from alterlab import AlterLabSync
 
-        client = AlterLabSync(api_key=self.api_key, base_url=self.api_url)
+        client = tag_client(AlterLabSync(api_key=self.api_key, base_url=self.api_url))
         try:
             for url in self.urls:
                 try:
@@ -175,6 +176,7 @@ class AlterLabLoader(BaseLoader):
         from alterlab import AlterLab
 
         async with AlterLab(api_key=self.api_key, base_url=self.api_url) as client:
+            tag_client(client)
             for url in self.urls:
                 try:
                     result = await client.scrape(url, **self.params)

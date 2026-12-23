@@ -2,7 +2,9 @@
 
 [![PyPI](https://img.shields.io/pypi/v/langchain-alterlab?logo=pypi&logoColor=white)](https://pypi.org/project/langchain-alterlab/) [![downloads](https://img.shields.io/pypi/dm/langchain-alterlab)](https://pypi.org/project/langchain-alterlab/) [![license](https://img.shields.io/badge/license-MIT-blue)](https://github.com/RapierCraftStudios/alterlab-sdks/blob/main/LICENSE) [![source](https://img.shields.io/badge/source-GitHub-181717?logo=github)](https://github.com/RapierCraftStudios/alterlab-sdks/tree/main/integrations/langchain)
 
-LangChain integration for the [AlterLab](https://alterlab.io) web scraping API.
+LangChain integration for the AlterLab web scraping API.
+
+**[Get a free API key](https://alterlab.io/signup?utm_source=pypi&utm_medium=readme&utm_campaign=langchain-alterlab)**: up to 5,000 free requests, no card required.
 
 ## Installation
 
@@ -12,13 +14,11 @@ pip install langchain-alterlab
 
 ## Setup
 
-Set your AlterLab API key:
+Set your AlterLab API key, or sign in once with `alterlab login` (the saved key is used):
 
 ```bash
-export ALTERLAB_API_KEY="your-api-key"
+export ALTERLAB_API_KEY="YOUR_API_KEY"
 ```
-
-Get your API key at `alterlab.io/dashboard`.
 
 ## Document Loader
 
@@ -152,5 +152,4 @@ def read_page(url: str) -> str:
 - Source: [RapierCraftStudios/alterlab-sdks/integrations/langchain](https://github.com/RapierCraftStudios/alterlab-sdks/tree/main/integrations/langchain)
 - Documentation: `alterlab.io/docs/integrations/langchain`
 - Issues: [https://github.com/RapierCraftStudios/alterlab-sdks/issues](https://github.com/RapierCraftStudios/alterlab-sdks/issues)
-- Get an API key: `alterlab.io/signup` (up to 5,000 free requests)
 - Security: see the disclosure policy (`alterlab.io/security/disclosure`) or email [support@alterlab.io](mailto:support@alterlab.io)

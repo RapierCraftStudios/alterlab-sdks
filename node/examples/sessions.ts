@@ -11,7 +11,7 @@ async function exampleInlineCookies() {
   console.log("Example 1: Inline Cookies (One-off)");
   console.log("=".repeat(60));
 
-  const client = new AlterLab({ apiKey: "sk_test_..." });
+  const client = new AlterLab({ apiKey: process.env.ALTERLAB_API_KEY });
 
   // Pass cookies directly — not stored, just used for this request
   const result = await client.scrape({
@@ -32,7 +32,7 @@ async function exampleSessionCrud() {
   console.log("Example 2: Session CRUD");
   console.log("=".repeat(60));
 
-  const client = new AlterLab({ apiKey: "sk_test_..." });
+  const client = new AlterLab({ apiKey: process.env.ALTERLAB_API_KEY });
 
   // Create a session
   const session = await client.sessions.create({
@@ -78,7 +78,7 @@ async function exampleSessionValidation() {
   console.log("Example 3: Session Validation");
   console.log("=".repeat(60));
 
-  const client = new AlterLab({ apiKey: "sk_test_..." });
+  const client = new AlterLab({ apiKey: process.env.ALTERLAB_API_KEY });
 
   const session = await client.sessions.create({
     name: "Target Session",
@@ -106,7 +106,7 @@ async function exampleCookieRotation() {
   console.log("Example 4: Cookie Rotation (Refresh)");
   console.log("=".repeat(60));
 
-  const client = new AlterLab({ apiKey: "sk_test_..." });
+  const client = new AlterLab({ apiKey: process.env.ALTERLAB_API_KEY });
 
   const session = await client.sessions.create({
     name: "Rotating Session",
@@ -130,7 +130,7 @@ async function exampleScrapeWithSession() {
   console.log("Example 5: Scrape with Stored Session");
   console.log("=".repeat(60));
 
-  const client = new AlterLab({ apiKey: "sk_test_..." });
+  const client = new AlterLab({ apiKey: process.env.ALTERLAB_API_KEY });
 
   const session = await client.sessions.create({
     name: "Amazon Scraping Session",

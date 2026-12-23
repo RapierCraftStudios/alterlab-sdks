@@ -2,7 +2,9 @@
 
 [![PyPI](https://img.shields.io/pypi/v/alterlab?logo=pypi&logoColor=white)](https://pypi.org/project/alterlab/) [![downloads](https://img.shields.io/pypi/dm/alterlab)](https://pypi.org/project/alterlab/) [![license](https://img.shields.io/badge/license-MIT-blue)](https://github.com/RapierCraftStudios/alterlab-sdks/blob/main/LICENSE) [![source](https://img.shields.io/badge/source-GitHub-181717?logo=github)](https://github.com/RapierCraftStudios/alterlab-sdks/tree/main/python)
 
-Official Python client for [AlterLab](https://alterlab.io): search, read and extract the live web, with automatic fallback from direct fetch to full browser rendering. Pay only for successful requests.
+Official Python client for AlterLab: search, read and extract the live web, with automatic fallback from direct fetch to full browser rendering. Pay only for successful requests.
+
+**[Get a free API key](https://alterlab.io/signup?utm_source=pypi&utm_medium=readme&utm_campaign=alterlab)**: up to 5,000 free requests, no card required.
 
 ## Installation
 
@@ -17,9 +19,10 @@ import asyncio
 from alterlab import AlterLab
 
 async def main():
-    async with AlterLab(api_key="sk_test_...") as client:
-        result = await client.scrape("https://example.com")
-        print(result["content"])
+    # Reads ALTERLAB_API_KEY, or the key saved by `alterlab login`.
+    async with AlterLab() as client:
+        result = await client.scrape("https://example.com", formats=["markdown"])
+        print(result["content"]["markdown"])
 
 asyncio.run(main())
 ```
@@ -39,9 +42,9 @@ Prefer synchronous code? Use the sync wrapper:
 ```python
 from alterlab import AlterLabSync
 
-with AlterLabSync(api_key="sk_test_...") as client:
-    result = client.scrape("https://example.com")
-    print(result["content"])
+with AlterLabSync() as client:
+    result = client.scrape("https://example.com", formats=["markdown"])
+    print(result["content"]["markdown"])
 ```
 
 ### Drop-in `requests` replacement
@@ -70,7 +73,7 @@ No `ALTERLAB_API_KEY` in your environment, or want to set the key explicitly?
 ```python
 from alterlab import requests
 
-requests.configure(api_key="sk_test_...")
+requests.configure(api_key="YOUR_API_KEY")
 response = requests.get("https://example.com")
 ```
 
@@ -92,8 +95,27 @@ otherwise-successful scrape, it raises `alterlab.AlterLabHTTPError` (a subclass 
 The `alterlab` CLI ships with the SDK (MIT licensed). Install it with `pipx install alterlab`,
 `uvx alterlab ...` or `pip install alterlab` (add `keyring` to store the key in the OS keychain).
 
+First result, no account:
+
 ```bash
-alterlab login --email you@example.com   # a human approves in the browser; the key is never printed
+pip install alterlab
+alterlab scrape https://example.com      # or: npx alterlab-cli scrape https://example.com
+```
+
+With no key configured, `scrape`, `extract`, `screenshot` and `fetch` run on a free trial: the
+result goes to stdout, and one line on stderr says the trial was used, how many calls it includes
+and how to keep it. The trial is stored next to the login key (OS keychain, or
+`~/.config/alterlab/trial.json`, owner-readable only); the SDKs never use it. Its limits are set
+by the API. There is one trial per machine: when it expires or is used up, claim it or sign in. If
+you open the claim link, tick the box to connect your agent and choose "Claim and connect my
+agent", the next command collects your account key by itself. A claim replaces the trial key, so
+if the page showed you the new key instead, set `ALTERLAB_API_KEY` to it or run `alterlab login`. `alterlab init` and `alterlab mcp` use the same single trial. No trial is started when `CI` is set or
+`ALTERLAB_API_KEY` is set but empty; `ALTERLAB_NO_TRIAL=1` turns it off.
+
+Sign up or connect an existing account in one browser approval, nothing to paste:
+
+```bash
+alterlab login                           # opens the approval page; the key is saved, never printed
 alterlab scrape https://example.com -f md --estimate
 alterlab crawl https://example.com --max 50 --max-cost 0.50 | jq .url
 cat urls.txt | alterlab batch
@@ -249,7 +271,7 @@ locally. A 429 with `Retry-After` pauses that domain's queue for the given time.
 Pass `max_concurrency_per_domain=0` and/or `max_concurrency=0` to opt out.
 
 ```python
-client = AlterLab(api_key="sk_live_...", max_concurrency_per_domain=3)
+client = AlterLab(api_key="YOUR_API_KEY", max_concurrency_per_domain=3)
 ```
 
 ### `scrape_many(items, *, batch_threshold=20, poll_interval=2.0, timeout=600.0, queue_over_limit=True)`
@@ -579,7 +601,7 @@ from alterlab import (
 try:
     result = await client.scrape("https://example.com")
 except AuthenticationError:
-    print("Check your API key at alterlab.io/dashboard/keys")
+    print("Check your API key, or run `alterlab login` again")
 except InsufficientFundsError as e:
     print(f"Add funds at: {e.billing_url}")
 except RateLimitError as e:
@@ -640,7 +662,7 @@ For pages that only sometimes need a browser, prefer `render_js="auto"` from the
 
 ```python
 client = AlterLab(
-    api_key="sk_test_...",                  # Optional — falls back to ALTERLAB_API_KEY env var
+    api_key="YOUR_API_KEY",                 # Optional — falls back to ALTERLAB_API_KEY env var
     base_url="https://api.alterlab.io",     # Default API URL
     timeout=30,                              # Request timeout (seconds)
     max_retries=3,                           # Retry count for transient failures
@@ -669,14 +691,14 @@ The client automatically retries on 429 (rate limit) and 5xx errors with exponen
 Always use the client as a context manager to properly close connections:
 
 ```python
-async with AlterLab(api_key="sk_test_...") as client:
+async with AlterLab(api_key="YOUR_API_KEY") as client:
     result = await client.scrape("https://example.com")
 ```
 
 Or close manually:
 
 ```python
-client = AlterLab(api_key="sk_test_...")
+client = AlterLab(api_key="YOUR_API_KEY")
 try:
     result = await client.scrape("https://example.com")
 finally:
@@ -689,7 +711,7 @@ AlterLab uses a **dollar-balance** system. All values in the API are in **microc
 
 ### Free Trial
 
-New accounts start with **$1.00** (1,000,000 microcents). No credit card required.
+New accounts get up to 5,000 free requests (a one-time $1.00 balance, 1,000,000 microcents). No credit card required.
 
 ### Pricing by Tier
 
@@ -717,6 +739,6 @@ Add funds from the Dashboard Billing page (`alterlab.io/dashboard/billing`).
 
 ## Links
 
-- Dashboard (`alterlab.io/dashboard`) — Get your API key
+- Dashboard (`alterlab.io/dashboard`) — create and revoke API keys
 - API Documentation (`alterlab.io/docs`) — Full API reference
 - [npm package](https://www.npmjs.com/package/alterlab) — Node.js SDK

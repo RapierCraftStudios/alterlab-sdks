@@ -1,7 +1,7 @@
 import { AlterLab } from "alterlab";
 
 async function main() {
-  const client = new AlterLab({ apiKey: "sk_test_..." });
+  const client = new AlterLab({ apiKey: process.env.ALTERLAB_API_KEY });
 
   // 1. Estimate cost before scraping
   const estimate = await client.estimateCost({

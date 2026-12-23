@@ -6,7 +6,7 @@ from alterlab import AlterLab, AdvancedOptions
 
 
 async def main():
-    async with AlterLab(api_key="sk_test_...") as client:
+    async with AlterLab() as client:
         # 1. Simple HTML scrape (fastest, ~1 credit)
         result = await client.scrape("https://example.com")
         print(f"Content length: {len(result['content'])} chars")

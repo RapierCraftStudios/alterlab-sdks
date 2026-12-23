@@ -28,6 +28,7 @@ from langchain_alterlab.utilities import (
     extract_page_content,
     get_api_key,
     get_api_url,
+    tag_client,
 )
 
 logger = logging.getLogger(__name__)
@@ -82,7 +83,7 @@ class AlterLabScrapeTool(BaseTool):
     args_schema: Type[BaseModel] = _ScrapeInput
 
     api_key: Optional[str] = None
-    """AlterLab API key. Defaults to ALTERLAB_API_KEY env var."""
+    """AlterLab API key. Defaults to ALTERLAB_API_KEY, then ``alterlab login``."""
 
     api_url: Optional[str] = None
     """AlterLab API base URL. Defaults to https://api.alterlab.io."""
@@ -132,7 +133,7 @@ class AlterLabScrapeTool(BaseTool):
         resolved_key = get_api_key(self.api_key)
         resolved_url = get_api_url(self.api_url)
 
-        client = AlterLabSync(api_key=resolved_key, base_url=resolved_url)
+        client = tag_client(AlterLabSync(api_key=resolved_key, base_url=resolved_url))
         try:
             result = client.scrape(url, **self.params)
             return self._format_result(result, url)
@@ -162,6 +163,7 @@ class AlterLabScrapeTool(BaseTool):
         resolved_url = get_api_url(self.api_url)
 
         async with AlterLab(api_key=resolved_key, base_url=resolved_url) as client:
+            tag_client(client)
             try:
                 result = await client.scrape(url, **self.params)
                 return self._format_result(result, url)
@@ -247,7 +249,7 @@ class AlterLabSearchTool(BaseTool):
     args_schema: Type[BaseModel] = _SearchInput
 
     api_key: Optional[str] = None
-    """AlterLab API key. Defaults to ALTERLAB_API_KEY env var."""
+    """AlterLab API key. Defaults to ALTERLAB_API_KEY, then ``alterlab login``."""
 
     api_url: Optional[str] = None
     """AlterLab API base URL. Defaults to https://api.alterlab.io."""
@@ -276,9 +278,9 @@ class AlterLabSearchTool(BaseTool):
     ) -> str:
         from alterlab import AlterLabSync
 
-        client = AlterLabSync(
+        client = tag_client(AlterLabSync(
             api_key=get_api_key(self.api_key), base_url=get_api_url(self.api_url)
-        )
+        ))
         try:
             result = client.search(query, num_results=self.num_results, **self.params)
             return _format_search_results(result, query)
@@ -298,6 +300,7 @@ class AlterLabSearchTool(BaseTool):
         async with AlterLab(
             api_key=get_api_key(self.api_key), base_url=get_api_url(self.api_url)
         ) as client:
+            tag_client(client)
             try:
                 result = await client.search(
                     query, num_results=self.num_results, **self.params

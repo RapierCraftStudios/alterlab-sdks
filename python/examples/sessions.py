@@ -21,7 +21,7 @@ async def example_inline_cookies():
     print("Example 1: Inline Cookies (One-off)")
     print("=" * 60)
 
-    async with AlterLab(api_key="sk_test_...") as client:
+    async with AlterLab() as client:
         # Pass cookies directly — not stored, just used for this request
         result = await client.scrape(
             url="https://amazon.com/dp/B0XXXXX",
@@ -43,7 +43,7 @@ async def example_session_crud():
     print("Example 2: Session CRUD")
     print("=" * 60)
 
-    async with AlterLab(api_key="sk_test_...") as client:
+    async with AlterLab() as client:
         # Create a session
         session = await client.sessions.create(
             name="My Amazon Prime",
@@ -89,7 +89,7 @@ async def example_session_validation():
     print("Example 3: Session Validation")
     print("=" * 60)
 
-    async with AlterLab(api_key="sk_test_...") as client:
+    async with AlterLab() as client:
         # Create a session first
         session = await client.sessions.create(
             name="Target Session",
@@ -117,7 +117,7 @@ async def example_cookie_rotation():
     print("Example 4: Cookie Rotation (Refresh)")
     print("=" * 60)
 
-    async with AlterLab(api_key="sk_test_...") as client:
+    async with AlterLab() as client:
         session = await client.sessions.create(
             name="Rotating Session",
             domain="example.com",
@@ -142,7 +142,7 @@ async def example_scrape_with_session():
     print("Example 5: Scrape with Stored Session")
     print("=" * 60)
 
-    async with AlterLab(api_key="sk_test_...") as client:
+    async with AlterLab() as client:
         # Create and store session
         session = await client.sessions.create(
             name="Amazon Scraping Session",
@@ -171,7 +171,7 @@ def example_sync_sessions():
     print("Example 6: Synchronous Wrapper")
     print("=" * 60)
 
-    with AlterLabSync(api_key="sk_test_...") as client:
+    with AlterLabSync() as client:
         # All session methods work synchronously too
         session = client.sessions.create(
             name="Sync Session",

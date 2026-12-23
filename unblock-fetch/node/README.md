@@ -2,7 +2,9 @@
 
 [![npm](https://img.shields.io/npm/v/unblock-fetch?logo=npm)](https://www.npmjs.com/package/unblock-fetch) [![downloads](https://img.shields.io/npm/dm/unblock-fetch)](https://www.npmjs.com/package/unblock-fetch) [![license](https://img.shields.io/badge/license-MIT-blue)](https://github.com/RapierCraftStudios/alterlab-sdks/blob/main/LICENSE) [![source](https://img.shields.io/badge/source-GitHub-181717?logo=github)](https://github.com/RapierCraftStudios/alterlab-sdks/tree/main/unblock-fetch/node)
 
-A drop-in `fetch` that tries the request directly first and only calls [AlterLab](https://alterlab.io) when the site refuses it: a 403 or 429, a challenge or verification page, or an empty JavaScript shell. Requests that already work never leave your machine.
+A drop-in `fetch` that tries the request directly first and only calls AlterLab when the site refuses it: a 403 or 429, a challenge or verification page, or an empty JavaScript shell. Requests that already work never leave your machine.
+
+**[Get a free API key](https://alterlab.io/signup?utm_source=npm&utm_medium=readme&utm_campaign=unblock-fetch)**: up to 5,000 free requests, no card required.
 
 ## Install
 
@@ -55,8 +57,6 @@ if (isBlocked(r.status, await r.text())) { /* ... */ }
 - A direct request that succeeds is returned as-is and never calls AlterLab. A plain 404 is returned as-is too.
 - With `ALTERLAB_API_KEY` set (or `apiKey`), the fallback is billed to your account, and only successful requests are charged.
 - With no key it uses a free keyless trial, capped per IP per day and by a global daily budget. Past a cap you get the original response back with `get_key_url` and `next_action`.
-
-Get a key at `alterlab.io/signup` (up to 5,000 free requests).
 
 ## Related
 

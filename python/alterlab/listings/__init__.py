@@ -17,7 +17,7 @@ from typing import Any, Dict, List, Optional
 
 import httpx
 
-from ..cli_auth import load_key
+from ..cli_auth import cli_headers, load_key
 from ..client import AlterLabError
 
 MANIFEST_FILE = "manifest.json"
@@ -144,7 +144,7 @@ def _http() -> httpx.Client:
         raise AlterLabError("not logged in: run `alterlab login` or set ALTERLAB_API_KEY")
     return httpx.Client(
         base_url=os.environ.get("ALTERLAB_BASE_URL", DEFAULT_BASE_URL),
-        headers={"X-API-Key": key, "User-Agent": "alterlab-cli"},
+        headers={"X-API-Key": key, **cli_headers()},
         timeout=120,
     )
 

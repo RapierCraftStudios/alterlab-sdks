@@ -13,7 +13,7 @@ def get_api_key(api_key: Optional[str] = None) -> str:
 
     Args:
         api_key: Explicit key. Falls back to the ``ALTERLAB_API_KEY``
-            environment variable.
+            environment variable, then the key saved by ``alterlab login``.
 
     Returns:
         The resolved API key.
@@ -21,13 +21,28 @@ def get_api_key(api_key: Optional[str] = None) -> str:
     Raises:
         ValueError: If no key can be resolved.
     """
-    key = api_key or os.getenv("ALTERLAB_API_KEY", "")
+    if api_key:
+        return api_key
+    from alterlab.cli_auth import load_key
+
+    key = load_key()
     if not key:
         raise ValueError(
-            "AlterLab API key is required. Pass api_key or set the "
-            "ALTERLAB_API_KEY environment variable."
+            "AlterLab API key is required. Pass api_key, set the ALTERLAB_API_KEY "
+            "environment variable, or run `alterlab login`. Get a free key: "
+            "https://alterlab.io/signup?utm_source=crewai&utm_medium=sdk"
+            "&utm_campaign=missing-key"
         )
     return key
+
+
+def tag_client(client: Any) -> Any:
+    """Name this adapter in ``X-AlterLab-Source`` on an ``alterlab`` client."""
+    from crewai_alterlab import __version__
+
+    inner = getattr(client, "_client", client)  # AlterLabSync wraps AlterLab
+    inner.client.headers["X-AlterLab-Source"] = f"crewai/{__version__}"
+    return client
 
 
 def get_api_url(api_url: Optional[str] = None) -> str:

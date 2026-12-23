@@ -54,6 +54,8 @@ describe("InsufficientFundsError (#36949)", () => {
     const e = (await scrapeError({ detail: "x" })) as InsufficientFundsError;
     expect(e.topupUrl).toBeNull();
     expect(e.welcomeOffer).toBeNull();
-    expect(e.billingUrl).toBe("https://alterlab.io/dashboard/billing");
+    expect(e.billingUrl).toBe(
+      "https://alterlab.io/dashboard/billing?utm_source=node-sdk&utm_medium=sdk&utm_campaign=insufficient-funds",
+    );
   });
 });

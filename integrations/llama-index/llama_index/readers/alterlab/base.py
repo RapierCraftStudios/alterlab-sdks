@@ -1,7 +1,7 @@
 """AlterLab LlamaIndex data reader."""
 
 import logging
-import os
+from importlib.metadata import PackageNotFoundError, version
 from types import TracebackType
 from typing import Any, Dict, List, Literal, Optional, Type
 
@@ -14,6 +14,13 @@ _VALID_MODES = ("auto", "html", "js", "pdf", "ocr")
 _VALID_FORMATS = ("text", "html", "markdown", "rag", "content", "json", "json_v2")
 
 
+def _adapter_version() -> str:
+    try:
+        return version("llama-index-readers-alterlab")
+    except PackageNotFoundError:  # running from a source tree
+        return "dev"
+
+
 class AlterLabReader(BaseReader):
     """LlamaIndex data reader that loads web pages via the AlterLab Scraping API.
 
@@ -23,8 +30,9 @@ class AlterLabReader(BaseReader):
     that it fits naturally into LlamaIndex's synchronous ``BaseReader`` interface.
 
     Args:
-        api_key: AlterLab API key (``sk_live_...``). If not provided, reads
-            from the ``ALTERLAB_API_KEY`` environment variable.
+        api_key: AlterLab API key. If not provided, reads the
+            ``ALTERLAB_API_KEY`` environment variable, then the key saved by
+            ``alterlab login``.
         mode: Default scraping mode — ``"auto"`` (default), ``"html"``, ``"js"``,
             ``"pdf"``, or ``"ocr"``. Can be overridden per :meth:`load_data` call.
         output_format: Content format to extract — ``"markdown"`` (default),
@@ -39,7 +47,7 @@ class AlterLabReader(BaseReader):
 
         from llama_index.readers.alterlab import AlterLabReader
 
-        reader = AlterLabReader(api_key="sk_live_...")
+        reader = AlterLabReader(api_key="YOUR_API_KEY")
         docs = reader.load_data(["https://example.com"])
         print(docs[0].text)
 
@@ -62,23 +70,26 @@ class AlterLabReader(BaseReader):
                 f"output_format must be one of {_VALID_FORMATS}, got {output_format!r}"
             )
 
-        resolved_api_key = api_key or os.environ.get("ALTERLAB_API_KEY", "")
-        if not resolved_api_key:
-            raise ValueError(
-                "AlterLab API key is required. Pass api_key= or set "
-                "ALTERLAB_API_KEY environment variable."
-            )
-
         # Lazy import to avoid hard dependency at module load time — allows the
         # reader to be imported even when ``alterlab`` is not yet installed, e.g.
         # in documentation builds or when doing type-checking only.
         try:
             from alterlab import AdvancedOptions, AlterLabSync
+            from alterlab.cli_auth import load_key
         except ImportError as exc:  # pragma: no cover
             raise ImportError(
                 "The 'alterlab' package is required to use AlterLabReader. "
                 "Install it with: pip install alterlab"
             ) from exc
+
+        resolved_api_key = api_key or load_key()
+        if not resolved_api_key:
+            raise ValueError(
+                "AlterLab API key is required. Pass api_key=, set the "
+                "ALTERLAB_API_KEY environment variable, or run `alterlab login`. "
+                "Get a free key: https://alterlab.io/signup?utm_source=llamaindex"
+                "&utm_medium=sdk&utm_campaign=missing-key"
+            )
 
         self._api_key = resolved_api_key
         self.mode = mode
@@ -91,6 +102,10 @@ class AlterLabReader(BaseReader):
             advanced = AdvancedOptions(render_js=True)
 
         self._client = AlterLabSync(api_key=resolved_api_key, base_url=base_url)
+        # Name this adapter instead of the SDK (AlterLabSync wraps AlterLab).
+        self._client._client.client.headers["X-AlterLab-Source"] = (
+            f"llamaindex/{_adapter_version()}"
+        )
         self._default_advanced = advanced
         self._closed = False
 
@@ -249,6 +264,12 @@ class AlterLabReader(BaseReader):
                 if isinstance(inner, dict):
                     return inner.get("body_markdown", "") or ""
             return ""
+
+        content = result.get("content")
+        if isinstance(content, dict):
+            result = content
+        elif isinstance(content, str):
+            return content
 
         value = result.get(fmt)
         if value is not None and isinstance(value, str):

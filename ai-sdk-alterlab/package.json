@@ -13,7 +13,7 @@
     "captcha",
     "fetch"
   ],
-  "homepage": "https://alterlab.io/docs?utm_source=npm&utm_medium=registry&utm_campaign=ecosystem",
+  "homepage": "https://alterlab.io/docs?utm_source=npm&utm_medium=registry&utm_campaign=%40alterlab%2Fai-sdk",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "files": [

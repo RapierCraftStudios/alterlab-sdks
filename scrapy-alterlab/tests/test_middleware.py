@@ -110,3 +110,39 @@ def test_classification_has_no_domain_lists():
     assert not re.search(r"[\"'][^\"' ]*\.(?:com|net|org|io)[\"']", code)
     for needle in ("urlparse", "urlsplit", ".host", "allowlist", "denylist"):
         assert needle not in code
+
+
+def test_alterlab_calls_name_scrapy_but_trial_mint_does_not():
+    scrape = httpx.Request(
+        "POST",
+        "https://api.test/api/v1/scrape",
+        headers={"X-AlterLab-Source": "unblock-fetch/0"},
+    )
+    trial = httpx.Request(
+        "POST",
+        "https://api.test/api/v1/agent/trial",
+        headers={"X-AlterLab-Source": "unblock-fetch/0"},
+    )
+    origin = httpx.Request("GET", "https://target.test/p")
+    for request in (scrape, trial, origin):
+        mw._tag_request(request)
+    assert scrape.headers["X-AlterLab-Source"].startswith("scrapy/")
+    assert trial.headers["X-AlterLab-Source"] == "unblock-fetch/0"
+    assert "X-AlterLab-Source" not in origin.headers
+
+
+def test_fallback_sends_scrapy_source():
+    sources = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        sources.append(req.headers.get("X-AlterLab-Source", ""))
+        return httpx.Response(200, json={"content": {"markdown": "# real page"}})
+
+    request, response = _response(403, CLOUDFLARE)
+    with mock.patch.object(
+        mw.httpx, "HTTPTransport", lambda: httpx.MockTransport(handler)
+    ):
+        AlterLabFallbackMiddleware(api_key="k", base_url="https://api.test")._fallback(
+            request, response
+        )
+    assert [s.split("/")[0] for s in sources] == ["scrapy"]

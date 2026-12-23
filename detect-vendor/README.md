@@ -2,8 +2,16 @@
 
 Identify which anti-bot vendor is answering a request, from a live URL or a response you already saved. Works offline, needs no account, and exits non-zero when it finds a vendor or challenge, so it drops straight into CI.
 
+**[Get a free API key](https://alterlab.io/signup?utm_source=pypi&utm_medium=readme&utm_campaign=detect-vendor)**: up to 5,000 free requests, no card required. This tool itself needs no account.
+
 ```bash
 pip install detect-vendor
+```
+
+Not on PyPI yet? Install from source:
+
+```bash
+pip install "git+https://github.com/RapierCraftStudios/alterlab-sdks.git#subdirectory=detect-vendor"
 ```
 
 ## Use cases
@@ -95,4 +103,4 @@ MIT
 
 ---
 
-Maintained by [AlterLab](https://alterlab.io/?utm_source=pypi&utm_medium=readme&utm_campaign=detect-vendor).
+Maintained by AlterLab.

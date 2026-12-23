@@ -8,6 +8,10 @@ export interface FetchResult {
 export type PlainFetch = (url: string) => Promise<FetchResult | Response>;
 
 export const BLOCK_STATUS_CODES = [403, 429];
+// Keep equal to package.json "version".
+const VERSION = "0.1.0";
+const link = (path: string, reason: string) =>
+  `https://alterlab.io/${path}?utm_source=ai-sdk&utm_medium=sdk&utm_campaign=${reason}`;
 
 const CHALLENGE_MARKERS =
   /just a moment|checking your browser|verify you are (?:a )?human|attention required|access denied|captcha|are you a robot|unusual traffic|enable javascript and cookies|px-captcha|challenge-platform|_incapsula_|datadome/i;
@@ -61,7 +65,10 @@ async function scrapeViaAlterLab(
   options: FallbackOptions,
 ): Promise<string> {
   const apiKey = options.apiKey ?? process.env.ALTERLAB_API_KEY;
-  if (!apiKey) throw new Error("ALTERLAB_API_KEY is not set");
+  if (!apiKey)
+    throw new Error(
+      `ALTERLAB_API_KEY is not set. Get a free key: ${link("signup", "missing-key")}`,
+    );
   const base = (
     options.baseUrl ??
     process.env.ALTERLAB_API_URL ??
@@ -74,13 +81,23 @@ async function scrapeViaAlterLab(
       headers: {
         "Content-Type": "application/json",
         "X-API-Key": apiKey,
-        "User-Agent": "AlterLab-AISDK-Fallback/0.1.0",
+        "User-Agent": `AlterLab-AISDK-Fallback/${VERSION}`,
+        "X-AlterLab-Source": `ai-sdk/${VERSION}`,
       },
       body: JSON.stringify({ url }),
     },
   );
-  if (!response.ok)
-    throw new Error(`AlterLab scrape failed with HTTP ${response.status}`);
+  if (!response.ok) {
+    const hint =
+      response.status === 402
+        ? `. Add funds: ${link("dashboard/billing", "insufficient-funds")}`
+        : response.status === 401
+          ? `. Check your key: ${link("dashboard/keys", "invalid-key")}`
+          : "";
+    throw new Error(
+      `AlterLab scrape failed with HTTP ${response.status}${hint}`,
+    );
+  }
   const data = (await response.json()) as {
     content?: { markdown?: string; text?: string } | string;
   };

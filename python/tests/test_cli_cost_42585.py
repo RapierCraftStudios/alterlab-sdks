@@ -55,6 +55,7 @@ class RealShapeClient:
 @pytest.fixture
 def real(monkeypatch):
     c = RealShapeClient()
+    monkeypatch.setenv("ALTERLAB_API_KEY", "sk_test_fake")
     monkeypatch.setattr(cli_data, "client_from_env", lambda: c)
     return c
 

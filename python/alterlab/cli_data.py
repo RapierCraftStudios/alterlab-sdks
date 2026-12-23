@@ -7,8 +7,8 @@ from typing import Any, Dict, Iterable, List, Optional
 
 import httpx
 
-from . import cli_local
-from .cli_auth import load_key
+from . import cli_local, cli_trial
+from .cli_auth import cli_headers, load_key
 from .client import AdvancedOptions, AlterLabError, AlterLabSync
 
 FORMATS = {"md": "markdown", "markdown": "markdown", "json": "json", "html": "html"}
@@ -23,13 +23,36 @@ def emit(obj: Any, out=None) -> None:
     print(json.dumps(obj, default=str, separators=(",", ":")), file=out or sys.stdout)
 
 
+def new_client(key: str) -> AlterLabSync:
+    return AlterLabSync(api_key=key, source=cli_headers()["X-AlterLab-Source"])
+
+
 def client_from_env() -> AlterLabSync:
     key = load_key()
     if not key:
         raise AlterLabError(
             "not logged in: run `alterlab login` or set ALTERLAB_API_KEY"
         )
-    return AlterLabSync(api_key=key)
+    return new_client(key)
+
+
+def agent_client() -> AlterLabSync:
+    """For ``alterlab mcp``: the account key, else the stored trial (never starts one)."""
+    record = None if load_key() else cli_trial.stored()
+    if record is None:
+        return client_from_env()
+    if cli_trial.active(record):
+        return new_client(record["key"])
+    key = cli_trial.collect(record)
+    if key:
+        return new_client(key)
+    raise AlterLabError(f"your free trial has ended: {cli_trial.next_step(record)}")
+
+
+def collect_claimed() -> bool:
+    """After a rejected key: True when a claimed trial's account key was just saved."""
+    record = None if load_key() else cli_trial.stored()
+    return bool(record and cli_trial.collect(record))
 
 
 def _num(value: Any) -> Optional[float]:

@@ -21,6 +21,7 @@ from crewai_alterlab.utilities import (
     extract_page_content,
     get_api_key,
     get_api_url,
+    tag_client,
 )
 
 logger = logging.getLogger(__name__)
@@ -77,7 +78,7 @@ class AlterLabScrapeTool(BaseTool):
     args_schema: Type[BaseModel] = _ScrapeInput
 
     api_key: Optional[str] = None
-    """AlterLab API key. Defaults to ALTERLAB_API_KEY env var."""
+    """AlterLab API key. Defaults to ALTERLAB_API_KEY, then ``alterlab login``."""
 
     api_url: Optional[str] = None
     """AlterLab API base URL. Defaults to https://api.alterlab.io."""
@@ -119,7 +120,7 @@ class AlterLabScrapeTool(BaseTool):
         resolved_key = get_api_key(self.api_key)
         resolved_url = get_api_url(self.api_url)
 
-        client = AlterLabSync(api_key=resolved_key, base_url=resolved_url)
+        client = tag_client(AlterLabSync(api_key=resolved_key, base_url=resolved_url))
         try:
             result = client.scrape(url, **self.scrape_params)
             content = extract_page_content(result)
@@ -176,7 +177,7 @@ class AlterLabCrawlTool(BaseTool):
     args_schema: Type[BaseModel] = _CrawlInput
 
     api_key: Optional[str] = None
-    """AlterLab API key. Defaults to ALTERLAB_API_KEY env var."""
+    """AlterLab API key. Defaults to ALTERLAB_API_KEY, then ``alterlab login``."""
 
     api_url: Optional[str] = None
     """AlterLab API base URL. Defaults to https://api.alterlab.io."""
@@ -216,7 +217,7 @@ class AlterLabCrawlTool(BaseTool):
         resolved_key = get_api_key(self.api_key)
         resolved_url = get_api_url(self.api_url)
 
-        client = AlterLabSync(api_key=resolved_key, base_url=resolved_url)
+        client = tag_client(AlterLabSync(api_key=resolved_key, base_url=resolved_url))
         try:
             result = client.crawl_and_wait(
                 url,
@@ -298,7 +299,7 @@ class AlterLabSearchTool(BaseTool):
     args_schema: Type[BaseModel] = _SearchInput
 
     api_key: Optional[str] = None
-    """AlterLab API key. Defaults to ALTERLAB_API_KEY env var."""
+    """AlterLab API key. Defaults to ALTERLAB_API_KEY, then ``alterlab login``."""
 
     api_url: Optional[str] = None
     """AlterLab API base URL. Defaults to https://api.alterlab.io."""
@@ -330,9 +331,9 @@ class AlterLabSearchTool(BaseTool):
         """Search the web and return formatted results, or an error message."""
         from alterlab import AlterLabSync
 
-        client = AlterLabSync(
+        client = tag_client(AlterLabSync(
             api_key=get_api_key(self.api_key), base_url=get_api_url(self.api_url)
-        )
+        ))
         try:
             result = client.search(
                 query, num_results=self.num_results, **self.search_params

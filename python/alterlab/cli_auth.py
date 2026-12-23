@@ -2,9 +2,10 @@
 
 import json
 import os
-import stat
 import sys
+import tempfile
 import time
+import webbrowser
 from pathlib import Path
 from typing import Any, Dict, Optional
 
@@ -13,6 +14,10 @@ import httpx
 DEFAULT_BASE_URL = "https://api.alterlab.io"
 KEYRING_SERVICE = "alterlab"
 KEYRING_USER = "api-key"
+SIGNUP_URL = (
+    "https://alterlab.io/signup"
+    "?utm_source=python-sdk&utm_medium=sdk&utm_campaign=missing-key"
+)
 # Mirror of services/api/app/security/agent_signup.py (#40849); kept equal by
 # scripts/tests/regression/test_report_hint_sync_40849.py.
 DEVICE_FLOW_GATE = (
@@ -46,6 +51,29 @@ def _keyring() -> Any:
         return None
 
 
+def cli_headers() -> Dict[str, str]:
+    """Identify the CLI on every request it makes."""
+    from alterlab.client import _SDK_VERSION
+
+    return {
+        "User-Agent": f"alterlab-cli/{_SDK_VERSION}",
+        "X-AlterLab-Source": f"cli/{_SDK_VERSION}",
+    }
+
+
+def write_private(path: Path, data: Dict[str, Any]) -> None:
+    """Write JSON readable by the owner only, never world-readable even briefly."""
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=str(path.parent), prefix=".tmp-")  # 0600
+    try:
+        with os.fdopen(fd, "w") as fh:
+            json.dump(data, fh)
+        os.replace(tmp, str(path))
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+
+
 def store_key(api_key: str) -> str:
     """Persist the key; returns where it went ("keychain" or the file path)."""
     kr = _keyring()
@@ -56,13 +84,7 @@ def store_key(api_key: str) -> str:
         except Exception:
             pass
     path = _config_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd = os.open(
-        str(path), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, stat.S_IRUSR | stat.S_IWUSR
-    )
-    with os.fdopen(fd, "w") as fh:
-        json.dump({"api_key": api_key}, fh)
-    os.chmod(str(path), stat.S_IRUSR | stat.S_IWUSR)
+    write_private(path, {"api_key": api_key})
     return str(path)
 
 
@@ -122,6 +144,36 @@ def _send_with_retry(http: httpx.Client, method: str, path: str, sleep, **kwargs
     return resp
 
 
+def _ack(http: httpx.Client, signup_id: str, delivery_id: Any, headers) -> None:
+    """Tell the API the key is saved so it drops its redelivery copy (best effort)."""
+    if not delivery_id:
+        return
+    try:
+        http.post(
+            f"/api/v1/agent/signup/{signup_id}/ack",
+            json={"delivery_id": delivery_id},
+            headers=headers,
+        )
+    except httpx.HTTPError:
+        pass
+
+
+def _open_browser(url: str) -> None:
+    """Open the approval page when a person is at this terminal with a display."""
+    if not url.startswith("https://") or os.environ.get("CI"):
+        return
+    if not (sys.stdin.isatty() and sys.stderr.isatty()):
+        return
+    if sys.platform.startswith(("linux", "freebsd")) and not (
+        os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")
+    ):
+        return
+    try:
+        webbrowser.open(url)
+    except Exception:  # the link is already printed
+        pass
+
+
 def login(
     email: Optional[str],
     agent_name: str = "alterlab-cli",
@@ -136,32 +188,47 @@ def login(
     binds to the approving account. ``surface`` tags the signup (``alterlab init``: "cli").
     """
     own = client is None
-    http = client or httpx.Client(
-        base_url=base_url, timeout=30, headers={"User-Agent": "alterlab-cli"}
-    )
+    http = client or httpx.Client(base_url=base_url, timeout=30)
+    headers = cli_headers()
     body: Dict[str, Any] = {"agent_name": agent_name}
     if email:
         body["email"] = email
     if surface:
         body["surface"] = surface
     try:
-        resp = _send_with_retry(http, "POST", "/api/v1/agent/signup", sleep, json=body)
+        resp = _send_with_retry(
+            http,
+            "POST",
+            "/api/v1/agent/signup",
+            sleep,
+            json=body,
+            headers=headers,
+        )
         if resp.status_code >= 400:
-            print(f"alterlab: signup failed ({resp.status_code})", file=sys.stderr)
+            print(
+                f"alterlab: signup failed ({resp.status_code}). Try again later, "
+                f"or create an account at {SIGNUP_URL}",
+                file=sys.stderr,
+            )
             return 1
         start: Dict[str, Any] = resp.json()
+        url = start.get("verification_uri_complete") or start["verification_url"]
         message = start.get("user_message") or device_flow_user_message(
-            start.get("verification_uri_complete") or start["verification_url"],
-            start["user_code"],
+            url, start["user_code"]
         )
         # Shown before the first poll (#40849): the human needs the link and code now.
         print(f"{message}\n\n{DEVICE_FLOW_GATE}", file=sys.stderr)
+        _open_browser(url)
         deadline = time.monotonic() + int(start.get("expires_in", 600))
         interval = max(1, int(start.get("poll_interval", 5)))
         while time.monotonic() < deadline:
             sleep(interval)
             poll = _send_with_retry(
-                http, "GET", f"/api/v1/agent/signup/{start['signup_id']}", sleep
+                http,
+                "GET",
+                f"/api/v1/agent/signup/{start['signup_id']}",
+                sleep,
+                headers=headers,
             )
             if poll.status_code >= 400:
                 print(f"alterlab: poll failed ({poll.status_code})", file=sys.stderr)
@@ -180,6 +247,10 @@ def login(
                     )
                     return 1
                 where = store_key(key)  # persist before anything else can fail
+                _ack(http, start["signup_id"], data.get("delivery_id"), headers)
+                from alterlab import cli_trial
+
+                cli_trial.clear()  # the account key replaces the free trial
                 print(
                     f"Logged in. Key {data.get('key_prefix', '')}... saved to {where}.",
                     file=sys.stderr,

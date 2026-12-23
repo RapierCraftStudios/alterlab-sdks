@@ -2,7 +2,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 const sdk_1 = require("alterlab");
 async function main() {
-    const client = new sdk_1.AlterLab({ apiKey: 'sk_test_...' });
+    const client = new sdk_1.AlterLab({ apiKey: process.env.ALTERLAB_API_KEY });
     // Light scraping
     const result = await client.scrapeLight({ url: 'https://example.com' });
     console.log(`Content length: ${result.content.length}`);

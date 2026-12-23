@@ -7,6 +7,15 @@
 - Security (#42594): `AlterLabAPIError.response.request.headers` no longer carries the API key. Rotate any API key that may have been logged by an earlier version.
 - Add `research()`, `get_research()`, `cancel_research()`, `wait_for_research()`, `research_events()` and the plan methods (async and sync) for `/v1/research`.
 - Add `feedback()` (async and sync) for the public agent feedback API and an `alterlab feedback` CLI.
+- CLI: after you claim a trial and choose "Claim and connect my agent", the next command collects
+  the key; an expired or used-up trial is no longer replaced by a new one.
+- CLI: `alterlab scrape <url>` (also `extract`, `screenshot`, `fetch`) works with no account on the
+  free agent trial; `ALTERLAB_NO_TRIAL=1` turns it off, and none is started when `CI` is set.
+- CLI: `alterlab login` no longer needs `--email`; it opens the approval page in a browser, where
+  you sign in or sign up, and drops the stored trial once the account key is saved.
+- CLI requests send `X-AlterLab-Source: cli/<version>`; `AlterLab(source=...)` sets that header.
+- The credentials file is now written atomically with owner-only permissions.
+- The missing-API-key error links to signup.
 - Add typed queue visibility (#41372): `alterlab.types.JobStatusResponse` (its `queue` typed as the
   generated `alterlab.transport.QueueInfo`; batch `queue` is `alterlab.transport.BatchQueueSummary`)
   and `QUEUE_TIMEOUT_CODES` exported from `alterlab`; `get_job_status()` documents its body as

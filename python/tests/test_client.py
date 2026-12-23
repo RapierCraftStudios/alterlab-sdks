@@ -212,7 +212,10 @@ def test_insufficient_funds_error_surfaces_topup_url_and_welcome_offer():
     err = InsufficientFundsError(402, "Balance empty.", response)
     assert err.topup_url == "https://x/billing?quick_topup=1000&tl=t"
     assert err.welcome_offer == offer
-    assert err.billing_url == "https://alterlab.io/dashboard/billing"
+    assert (
+        err.billing_url
+        == "https://alterlab.io/dashboard/billing?utm_source=python-sdk&utm_medium=sdk&utm_campaign=insufficient-funds"
+    )
 
 
 def test_insufficient_funds_error_without_new_fields_keeps_defaults():
@@ -223,4 +226,7 @@ def test_insufficient_funds_error_without_new_fields_keeps_defaults():
     err = InsufficientFundsError(402, "x", httpx.Response(402, json={"detail": "x"}))
     assert err.topup_url is None
     assert err.welcome_offer is None
-    assert err.billing_url == "https://alterlab.io/dashboard/billing"
+    assert (
+        err.billing_url
+        == "https://alterlab.io/dashboard/billing?utm_source=python-sdk&utm_medium=sdk&utm_campaign=insufficient-funds"
+    )

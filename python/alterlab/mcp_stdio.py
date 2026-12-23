@@ -8,7 +8,8 @@ from pathlib import Path
 from urllib.parse import quote
 from typing import Any, Callable, Dict, List, Optional
 
-from .cli_data import client_from_env
+from .cli_data import agent_client, collect_claimed
+from .client import AlterLabAPIError
 
 PROTOCOL_VERSION = "2025-06-18"
 SERVER_INFO = {"name": "alterlab", "version": "1.0.0"}
@@ -25,7 +26,8 @@ Use the `alterlab` CLI. Output is NDJSON (or markdown) on stdout, cost on stderr
 - `alterlab extract <url> --profile product`
 - Preview spend with `--estimate`; cap it with `--max-cost 0.05`
 - No account needed: `alterlab detect <url>`, `alterlab doctor <url>`, `alterlab md <file|url>`
-- First run: `alterlab login --email you@example.com` (a human approves in the browser)
+- No key yet: scrape, extract, screenshot and fetch run on a free trial
+- To sign up or connect: `alterlab login` (a human approves in the browser)
 """
 
 
@@ -227,7 +229,7 @@ def _public_tool(tool: Dict[str, Any]) -> Dict[str, Any]:
 
 def handle(
     message: Dict[str, Any],
-    get_client: Callable[[], Any] = client_from_env,
+    get_client: Callable[[], Any] = agent_client,
     tools: Optional[List[Dict[str, Any]]] = None,
 ) -> Optional[Dict[str, Any]]:
     tools = listed_tools(tools if tools is not None else load_tool_definitions())
@@ -259,9 +261,17 @@ def handle(
                 "id": mid,
                 "error": {"code": -32602, "message": f"unknown tool {name}"},
             }
-        try:
+        def call() -> str:
             with get_client() as client:
-                text, err = json.dumps(HANDLERS[name](client, args), default=str), False
+                return json.dumps(HANDLERS[name](client, args), default=str)
+
+        try:
+            try:
+                text, err = call(), False
+            except AlterLabAPIError as exc:
+                if exc.status_code != 401 or not collect_claimed():
+                    raise
+                text, err = call(), False  # once, with the claimed account key
         except Exception as exc:  # surfaced to the agent, not a protocol error
             text, err = f"{type(exc).__name__}: {exc}", True
         return ok({"content": [{"type": "text", "text": text}], "isError": err})

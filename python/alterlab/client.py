@@ -44,14 +44,14 @@ from alterlab import artifacts as _artifacts
 from alterlab._concurrency import ScrapeLimiter, domain_key, run_scrape_many
 from alterlab._failure_backoff import parse_failure_backoff_detail
 from alterlab.actions import ScrapeAction, parse_action_results, serialize_actions
-from alterlab.cli_auth import load_key
+from alterlab.cli_auth import SIGNUP_URL, load_key
 from alterlab._namespaces import ParityMixin, SyncNamespace, UnexpectedResponseHook
 from alterlab._scrape_support import actions_render_enabled, public_signature
 from alterlab._sync import install_sync_methods
 from alterlab.research import ResearchMixin
 from alterlab.resources.sessions import AsyncSessions, SyncSessions
 
-_SDK_VERSION = "2.4.20"
+_SDK_VERSION = "2.4.21"
 
 logger = logging.getLogger("alterlab")
 
@@ -961,7 +961,7 @@ class AuthenticationError(AlterLabAPIError):
         try:
             result = await client.scrape("https://example.com")
         except AuthenticationError:
-            print("Check your API key at https://alterlab.io/dashboard/keys")
+            print("Check your API key at https://alterlab.io/dashboard/keys?utm_source=python-sdk&utm_medium=sdk&utm_campaign=invalid-key")
     """
 
     pass
@@ -988,7 +988,10 @@ class InsufficientFundsError(AlterLabAPIError):
             print(f"Add funds at: {e.topup_url or e.billing_url}")
     """
 
-    billing_url: str = "https://alterlab.io/dashboard/billing"
+    billing_url: str = (
+        "https://alterlab.io/dashboard/billing"
+        "?utm_source=python-sdk&utm_medium=sdk&utm_campaign=insufficient-funds"
+    )
     topup_url: Optional[str] = None
     welcome_offer: Optional[Dict[str, Any]] = None
 
@@ -999,7 +1002,6 @@ class InsufficientFundsError(AlterLabAPIError):
         response: Optional[httpx.Response] = None,
     ):
         super().__init__(status_code, detail, response)
-        self.billing_url = "https://alterlab.io/dashboard/billing"
         self.topup_url = None
         self.welcome_offer = None
         try:
@@ -1273,7 +1275,7 @@ class AlterLab(ResearchMixin, ParityMixin):
     - Usage tracking and credit management
 
     Example:
-        async with AlterLab(api_key="sk_test_...") as client:
+        async with AlterLab(api_key="YOUR_API_KEY") as client:
             # Simple scraping
             result = await client.scrape("https://example.com")
 
@@ -1304,6 +1306,7 @@ class AlterLab(ResearchMixin, ParityMixin):
         on_unexpected_response: Optional[UnexpectedResponseHook] = None,
         max_concurrency_per_domain: int = 3,
         max_concurrency: int = 100,
+        source: Optional[str] = None,
     ):
         """Initialize AlterLab client.
 
@@ -1334,6 +1337,9 @@ class AlterLab(ResearchMixin, ParityMixin):
                 queue. ``0`` disables the per-domain cap.
             max_concurrency: Max ``scrape()`` calls in flight from this client
                 overall (default 100). ``0`` disables.
+            source: ``X-AlterLab-Source`` value for tools built on the SDK (the
+                ``alterlab`` CLI sends ``cli/<version>``). Default
+                ``python-sdk/<version>``.
 
         Raises:
             ValueError: If no key is found via api_key, ALTERLAB_API_KEY, the OS
@@ -1345,7 +1351,8 @@ class AlterLab(ResearchMixin, ParityMixin):
                 "AlterLab API key is required. Pass api_key=, set the "
                 "ALTERLAB_API_KEY environment variable, or run `alterlab login` "
                 "(stores it in the OS keychain or "
-                "~/.config/alterlab/credentials.json)."
+                "~/.config/alterlab/credentials.json). No account yet: "
+                f"{SIGNUP_URL}"
             )
 
         self.api_key = resolved_api_key
@@ -1369,7 +1376,7 @@ class AlterLab(ResearchMixin, ParityMixin):
             headers={
                 "X-API-Key": resolved_api_key,
                 "User-Agent": f"AlterLab-Python-SDK/{_SDK_VERSION}",
-                "X-AlterLab-Source": f"python-sdk/{_SDK_VERSION}",
+                "X-AlterLab-Source": source or f"python-sdk/{_SDK_VERSION}",
                 "Content-Type": "application/json",
             },
             timeout=httpx.Timeout(timeout),
@@ -4123,7 +4130,7 @@ class AlterLab(ResearchMixin, ParityMixin):
         Alternatively, use the client as an async context manager.
 
         Example:
-            client = AlterLab(api_key="sk_test_...")
+            client = AlterLab(api_key="YOUR_API_KEY")
             try:
                 result = await client.scrape("https://example.com")
             finally:
@@ -4152,7 +4159,7 @@ class AlterLabSync:
     integration with async codebases.
 
     Example:
-        with AlterLabSync(api_key="sk_test_...") as client:
+        with AlterLabSync(api_key="YOUR_API_KEY") as client:
             result = client.scrape("https://example.com")
             print(result['content'])
 

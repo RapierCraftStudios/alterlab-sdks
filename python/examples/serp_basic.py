@@ -12,7 +12,7 @@ from typing import Any, Dict
 
 import requests
 
-API_KEY = "sk_test_..."
+API_KEY = "YOUR_API_KEY"
 BASE_URL = "https://api.alterlab.io/v1/serp"
 
 
@@ -92,7 +92,10 @@ def handle_errors_example() -> None:
             print("Authentication failed — check your API key")
         elif status == 402:
             err = e.response.json()
-            topup_url = err.get("topup_url", "https://alterlab.io/dashboard/billing")
+            topup_url = err.get(
+                "topup_url",
+                "https://alterlab.io/dashboard/billing?utm_source=python-sdk&utm_medium=sdk&utm_campaign=insufficient-funds",
+            )
             print(f"Insufficient credits — add funds at: {topup_url}")
         elif status == 422:
             # Validation error — the request body has invalid fields

@@ -11,7 +11,7 @@ from typing import Any, Dict, List
 
 import requests
 
-API_KEY = "sk_test_..."
+API_KEY = "YOUR_API_KEY"
 BASE_URL = "https://api.alterlab.io/v1/serp"
 
 
