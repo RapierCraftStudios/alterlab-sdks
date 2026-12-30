@@ -230,3 +230,25 @@ def test_insufficient_funds_error_without_new_fields_keeps_defaults():
         err.billing_url
         == "https://alterlab.io/dashboard/billing?utm_source=python-sdk&utm_medium=sdk&utm_campaign=insufficient-funds"
     )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "kwargs,expected",
+    [({}, None), ({"use_proxy": True}, True), ({"use_proxy": False}, False)],
+)
+async def test_scrape_html_proxy_payload_45631(kwargs, expected):
+    """scrape_html omits use_proxy unless the caller supplied it."""
+    client = AlterLab(api_key="sk_test")
+    captured = {}
+
+    async def fake_scrape(url, **kw):
+        captured.update(kw["advanced"].to_dict())
+        return {}
+
+    client.scrape = fake_scrape
+    await client.scrape_html("https://example.com", **kwargs)
+    if expected is None:
+        assert "use_proxy" not in captured
+    else:
+        assert captured["use_proxy"] is expected

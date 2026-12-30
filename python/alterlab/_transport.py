@@ -1210,6 +1210,7 @@ ERROR_CODES = (
     "client_error",
     "conflict",
     "crawl_concurrency_limit_reached",
+    "domain_unblock_available",
     "fetch_failed",
     "forbidden",
     "gateway_timeout",
@@ -1243,6 +1244,8 @@ ERROR_CODES = (
     "unauthorized",
     "validation_error",
 )
+
+JOB_ERROR_CODES = ("domain_unblock_available",)
 
 DEFAULT_ERROR_CODES: Dict[int, str] = {
     400: "bad_request",
@@ -1347,6 +1350,9 @@ def typed_fields(
         return None
 
     code = pick("code", str)
+    job_code = pick("error_code", str)
+    if job_code in JOB_ERROR_CODES:
+        code = job_code
     if not code and isinstance(body, dict):
         for layer in (body, *layers[1:]):
             if isinstance(layer.get("error"), str):
@@ -1434,6 +1440,12 @@ class CrawlConcurrencyLimitReachedError(AlterLabAPIError):
     """Typed error for code ``crawl_concurrency_limit_reached``."""
 
     code = "crawl_concurrency_limit_reached"
+
+
+class DomainUnblockAvailableError(AlterLabAPIError):
+    """Typed error for code ``domain_unblock_available``."""
+
+    code = "domain_unblock_available"
 
 
 class FetchFailedError(AlterLabAPIError):
@@ -1607,6 +1619,7 @@ ERROR_CLASSES: Dict[str, Type[AlterLabAPIError]] = {
     "client_error": ClientError,
     "conflict": ConflictError,
     "crawl_concurrency_limit_reached": CrawlConcurrencyLimitReachedError,
+    "domain_unblock_available": DomainUnblockAvailableError,
     "fetch_failed": FetchFailedError,
     "forbidden": ForbiddenError,
     "gateway_timeout": GatewayTimeoutError,

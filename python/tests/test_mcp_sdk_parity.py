@@ -86,6 +86,7 @@ ALLOWLIST = {
     "alterlab_task_observe": _HANDS,
     "alterlab_task_schema": _HANDS,
     "alterlab_task_start": _HANDS,
+    "alterlab_task_upload_file": _HANDS,
     "alterlab_task_status": _HANDS,
     "alterlab_task_vision_act": _HANDS,
     "alterlab_task_vision_capture": _HANDS,

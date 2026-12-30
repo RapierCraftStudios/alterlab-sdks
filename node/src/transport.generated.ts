@@ -22,7 +22,7 @@ export interface AdvancedOptions {
   generate_pdf: boolean;
   /** Extract text from images using OCR (+$0.001). When omitted, image-only PDFs are OCR'd automatically and billed only if OCR produced text; set false to opt out. */
   ocr: boolean;
-  /** Route request through premium proxy (+$0.0002). Omit this field to allow platform-driven reactive proxy routing; explicit false keeps direct routing. */
+  /** Route request through premium proxy (+$0.0002). Omit this field to allow platform-driven reactive proxy routing; explicit false means no proxy is ever used: if the site blocks direct access, the job fails with error_code proxy_required and is not charged. */
   use_proxy?: boolean;
   /** Use your own integrated proxy instead of system proxy ($0.0008/request) */
   use_own_proxy: boolean;
@@ -58,7 +58,7 @@ export interface AdvancedOptions {
   cookies?: Record<string, string> | null;
   /** Inline auth headers (e.g. Authorization: Bearer). Merged with session headers if session_id is also resolving headers. */
   session_headers?: Record<string, string> | null;
-  /** Customer-facing sticky-session handle. Two separate /scrape calls that pass the same sticky_session value reuse the cookies captured on the first call (see captured_cookies in the response) for the handle's TTL, and target the SAME exit IP on a best-effort basis. Note the exit IP is only guaranteed to hold for the upstream residential-session window (~10 minutes) — for longer TTLs the shared cookie jar persists but the exit IP may rotate. Enables stateful multi-request flows — e.g. request 1 loads a page, request 2 fetches the captcha/image that appeared using request 1's cookie jar (and, within ~10 min, the same IP). Requires a paid plan (growth tier or above). Alphanumeric, '-' and '_' only, max 128 chars. */
+  /** Customer-facing sticky-session handle. Two separate /scrape calls that pass the same sticky_session value reuse the cookies captured on the first call (see captured_cookies in the response) for the handle's TTL, and target the SAME exit IP on a best-effort basis. Note the exit IP is only guaranteed to hold for the upstream residential-session window (~10 minutes) — for longer TTLs the shared cookie jar persists but the exit IP may rotate. Enables stateful multi-request flows — e.g. request 1 loads a page, request 2 fetches the captcha/image that appeared using request 1's cookie jar (and, within ~10 min, the same IP). Requires a balance of $50 or more, or a plan that includes it. Alphanumeric, '-' and '_' only, max 128 chars. */
   sticky_session?: string | null;
   /** Sticky-session lifetime in seconds (300–7200, default 1800). This governs how long the captured cookie jar bound to sticky_session is retained; after it the handle resolves to a fresh jar. The exit-IP pin is separate and shorter — it holds only for the upstream residential-session window (~10 minutes), so a TTL above that keeps the cookie jar alive while the exit IP may rotate. Ignored unless sticky_session is set. */
   sticky_session_ttl?: number | null;
@@ -1095,6 +1095,7 @@ export const ERROR_CODES = [
   "client_error",
   "conflict",
   "crawl_concurrency_limit_reached",
+  "domain_unblock_available",
   "fetch_failed",
   "forbidden",
   "gateway_timeout",
@@ -1148,6 +1149,8 @@ const DEFAULT_ERROR_CODES: Record<number, string> = {
   503: "service_unavailable",
   504: "gateway_timeout",
 };
+
+const JOB_ERROR_CODES: string[] = ["domain_unblock_available"];
 
 const RETRYABLE_STATUSES: number[] = [408, 425, 429, 500, 502, 503, 504];
 
@@ -1293,6 +1296,8 @@ export function typedErrorFields(source: AxiosError): TypedErrorFields {
   };
 
   let code = pick<string>("code", "string");
+  const jobCode = pick<string>("error_code", "string");
+  if (jobCode && JOB_ERROR_CODES.includes(jobCode)) code = jobCode;
   if (!code && typeof body?.error === "string") code = body.error;
   if (!code && typeof detail?.error === "string") code = detail.error;
   let retryable = pick<boolean>("retryable", "boolean");
@@ -1418,6 +1423,11 @@ export class ConflictError extends AlterLabError {
 /** Typed error for code `crawl_concurrency_limit_reached`. */
 export class CrawlConcurrencyLimitReachedError extends AlterLabError {
   static readonly errorCode = "crawl_concurrency_limit_reached";
+}
+
+/** Typed error for code `domain_unblock_available`. */
+export class DomainUnblockAvailableError extends AlterLabError {
+  static readonly errorCode = "domain_unblock_available";
 }
 
 /** Typed error for code `fetch_failed`. */
@@ -1575,6 +1585,7 @@ export const ERROR_CLASSES: Record<string, ErrorClass> = {
   "client_error": ClientError,
   "conflict": ConflictError,
   "crawl_concurrency_limit_reached": CrawlConcurrencyLimitReachedError,
+  "domain_unblock_available": DomainUnblockAvailableError,
   "fetch_failed": FetchFailedError,
   "forbidden": ForbiddenError,
   "gateway_timeout": GatewayTimeoutError,

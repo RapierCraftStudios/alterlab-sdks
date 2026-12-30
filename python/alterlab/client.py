@@ -51,7 +51,7 @@ from alterlab._sync import install_sync_methods
 from alterlab.research import ResearchMixin
 from alterlab.resources.sessions import AsyncSessions, SyncSessions
 
-_SDK_VERSION = "2.4.21"
+_SDK_VERSION = "2.4.22"
 
 logger = logging.getLogger("alterlab")
 
@@ -313,6 +313,8 @@ class AdvancedOptions:
             ocr: Extract text from images using OCR (+5 credits)
             use_proxy: Route request through premium proxy (+1 credit). Omit this argument to
                 allow platform-driven reactive proxy routing; pass False to request direct routing.
+                With False, no proxy is ever used: if the site blocks direct access, the job
+                fails with error_code "proxy_required" and is not charged.
             use_own_proxy: Use your own integrated proxy instead of the system proxy
             use_system_proxy: Override your default proxy integration and use AlterLab's system
                 proxy instead
@@ -2741,7 +2743,7 @@ class AlterLab(ResearchMixin, ParityMixin):
     # Convenience methods with preset configurations
 
     async def scrape_html(
-        self, url: str, use_proxy: bool = False, **kwargs
+        self, url: str, use_proxy: Union[bool, object] = _UNSET, **kwargs
     ) -> Dict[str, Any]:
         """Scrape HTML content without JavaScript rendering.
 
@@ -2750,7 +2752,8 @@ class AlterLab(ResearchMixin, ParityMixin):
 
         Args:
             url: URL to scrape
-            use_proxy: Use premium proxy (+1 credit)
+            use_proxy: Use premium proxy (+1 credit). Omit to let the API escalate to a
+                proxy when blocked; ``False`` forbids proxies.
             **kwargs: Additional arguments passed to scrape()
 
         Returns:
@@ -2760,7 +2763,7 @@ class AlterLab(ResearchMixin, ParityMixin):
             result = await client.scrape_html("https://example.com")
             print(result['content'])
         """
-        advanced = AdvancedOptions(use_proxy=use_proxy)
+        advanced = AdvancedOptions(use_proxy=use_proxy)  # _UNSET is omitted on the wire
         return await self.scrape(url, mode="html", advanced=advanced, **kwargs)
 
     async def scrape_js(

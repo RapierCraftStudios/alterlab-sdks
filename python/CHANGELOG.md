@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Fix: async `scrape_html(url)` no longer sends `use_proxy: false` when you did not set it, so a blocked page can escalate to a proxied tier. An explicit `use_proxy=True` or `False` is sent as given.
+- Add the `domain_unblock_available` error code (`DomainUnblockAvailableError`): the site blocked every attempt and can be taken on as custom work; `next_action["action_url"]` opens a prefilled request.
+- Docs: `use_proxy=False` means no proxy is ever used; a site that blocks direct access fails with `error_code: "proxy_required"` and is not charged.
 - Fix: the bundled MCP tool definitions no longer declare `use_proxy: false` as a default, so a client that fills in schema defaults does not forbid proxies by accident.
 - Fix (#43091): `scrape(mode="js", actions=[...])` no longer requires `advanced.render_js` (it is set for you), and `AlterLab.scrape` / `AlterLabSync.scrape` show their real keyword parameters instead of `(*args, **kwargs)`.
 - Security (#42594): `AlterLabAPIError.response.request.headers` no longer carries the API key. Rotate any API key that may have been logged by an earlier version.

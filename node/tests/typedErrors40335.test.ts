@@ -39,6 +39,22 @@ async function thrown(
 }
 
 describe("typed errors (#40335)", () => {
+  it("a blocked site we can take on as custom work has its own class", async () => {
+    const e = await thrown(422, {
+      error_code: "domain_unblock_available",
+      detail: "domain_unblock_available: careem.com blocked every attempt",
+      retryable: false,
+      next_action: {
+        type: "request_unblock",
+        action_url:
+          "https://alterlab.io/dashboard/unblock?domain=careem.com&job_id=j1",
+      },
+    });
+    expect(e).toBeInstanceOf(ERROR_CLASSES["domain_unblock_available"]);
+    expect(e.code).toBe("domain_unblock_available");
+    expect(e.retryable).toBe(false);
+  });
+
   it("structured detail is rendered, never [object Object] (ALT-311)", async () => {
     const e = await thrown(
       400,

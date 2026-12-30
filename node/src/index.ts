@@ -223,6 +223,9 @@ export interface HandsActRequest {
 export interface HandsVisionActRequest {
   x: number;
   y: number;
+  /** Drag end point: press at `x`, `y` and release here. Send both or neither. */
+  to_x?: number | null;
+  to_y?: number | null;
   selector?: string | null;
   expect?: Record<string, unknown>;
   approval_ref?: string | null;
@@ -238,7 +241,7 @@ export interface GrowthRunCreateRequest {
 }
 
 /** SDK version — keep in sync with package.json */
-const SDK_VERSION = "2.5.15";
+const SDK_VERSION = "2.5.16";
 
 /** Status codes that should trigger a retry */
 const RETRIABLE_STATUS_CODES = new Set([429, 500, 502, 503, 504]);
@@ -1843,8 +1846,10 @@ export interface BatchScrapeRequest {
 export interface BatchItemAdvancedOptions {
   /**
    * Proxy intent. Leave unset to let the platform route reactively (proxy only
-   * when the target needs it); `false` keeps direct routing; `true` routes
-   * through the premium proxy. Omission is preserved on the wire (#33552).
+   * when the target needs it); `false` means no proxy is ever used, so a
+   * site that blocks direct access fails with `error_code: "proxy_required"`
+   * (not charged); `true` routes through the premium proxy. Omission is
+   * preserved on the wire (#33552).
    */
   use_proxy?: boolean;
   /** camelCase alias of `use_proxy` (matches `CrawlAdvancedOptions.useProxy`). */
