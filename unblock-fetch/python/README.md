@@ -6,6 +6,8 @@ A drop-in `requests.get` / `httpx.get` that tries the request directly first and
 
 **[Get a free API key](https://alterlab.io/signup?utm_source=pypi&utm_medium=readme&utm_campaign=unblock-fetch)**: up to 5,000 free requests, no card required.
 
+Need actions on websites too, such as signing in, filling forms or clicking through steps? [AlterLab Hands](https://www.npmjs.com/package/alterlab-hands) lets your AI tool do them in your own Chrome, with your approval: `npm i -g alterlab-hands` (free, early release).
+
 ## Install
 
 ```bash

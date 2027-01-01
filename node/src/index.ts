@@ -2912,6 +2912,13 @@ export interface ExtractResponse {
    * When true, no LLM call was made and the BYOK invocation fee was not charged.
    */
   cache_hit: boolean;
+  /**
+   * Requested extraction_schema fields that could not be extracted without an LLM.
+   * Charged normally when at least one requested field was found; refunded in full only
+   * when none were. Supply your own LLM key (BYOK) and an extraction_prompt for fields
+   * that need interpretation.
+   */
+  missing_fields?: string[] | null;
 }
 
 export interface Logger {

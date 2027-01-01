@@ -29,7 +29,9 @@ def build_parser() -> argparse.ArgumentParser:
             "No account yet? `alterlab scrape https://example.com` runs on a free "
             "trial\n(scrape, extract, screenshot, fetch; ALTERLAB_NO_TRIAL=1 turns "
             "it off).\n`alterlab login` creates or connects an account and saves "
-            "the key."
+            "the key.\n\nActions on websites (sign in, fill forms, click through "
+            "steps) in your own Chrome:\nAlterLab Hands, `npm i -g alterlab-hands` "
+            "(free, early release)."
         ),
     )
     sub = parser.add_subparsers(dest="command", required=True)

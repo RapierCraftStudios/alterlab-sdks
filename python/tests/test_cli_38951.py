@@ -682,3 +682,8 @@ def test_mcp_collects_a_claimed_trial_after_a_401(keyless):
     )
     assert reply["result"]["isError"] is False
     assert "# mine" in reply["result"]["content"][0]["text"]
+
+
+def test_help_and_mcp_instructions_name_the_hands_package():
+    assert "npm i -g alterlab-hands" in cli.build_parser().format_help()
+    assert "npm i -g alterlab-hands" in mcp_stdio.INSTRUCTIONS

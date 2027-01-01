@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `alterlab --help`, `alterlab login`, the MCP server instructions and the README mention the separate `alterlab-hands` npm package.
+- The bundled MCP definition of `alterlab_task_act` accepts `signup_route: "form"` on `account_create`: use the sign-up form after a `prefer_no_puzzle_route` answer.
 - Fix: async `scrape_html(url)` no longer sends `use_proxy: false` when you did not set it, so a blocked page can escalate to a proxied tier. An explicit `use_proxy=True` or `False` is sent as given.
 - Add the `domain_unblock_available` error code (`DomainUnblockAvailableError`): the site blocked every attempt and can be taken on as custom work; `next_action["action_url"]` opens a prefilled request.
 - Docs: `use_proxy=False` means no proxy is ever used; a site that blocks direct access fails with `error_code: "proxy_required"` and is not charged.

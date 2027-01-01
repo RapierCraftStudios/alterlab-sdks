@@ -252,7 +252,9 @@ def login(
 
                 cli_trial.clear()  # the account key replaces the free trial
                 print(
-                    f"Logged in. Key {data.get('key_prefix', '')}... saved to {where}.",
+                    f"Logged in. Key {data.get('key_prefix', '')}... saved to {where}.\n"
+                    "Need actions on websites too (sign in, fill forms)? "
+                    "AlterLab Hands: npm i -g alterlab-hands",
                     file=sys.stderr,
                 )
                 return 0
